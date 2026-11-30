@@ -39,6 +39,7 @@
                     <h1><b>{{ dataset.ds_meta_data.title }}</b></h1>
                     <div>
                         <span class="badge bg-secondary">{{ dataset.get_cleaned_publication_type() }}</span>
+                        <span class="badge bg-light text-dark" id="dataset_version">{{ dataset.ds_meta_data.version }}</span>
                         {% if current_user.is_authenticated and current_user.id == dataset.user_id %}
                         <a href="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}" class="btn btn-outline-primary btn-sm ms-2">
                             Edit metadata
@@ -113,8 +114,7 @@
                 </div>
                 {% endif %}
 
-                {% set record_url = dataset.get_zenodo_url() %}
-                {% if record_url %}
+                {% if dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id %}
                 <div class="row mb-2">
 
                         <div class="col-md-4 col-12">
@@ -123,9 +123,25 @@
                             </span>
                         </div>
 
-                        <div class="col-md-8 col-12">
-                            <a href="{{ record_url }}" target="_blank">{{ record_url }}</a>
-                        </div>
+                        {% if FLASK_ENV == 'production' %}
+                            <div class="col-md-8 col-12">
+                                <a href="https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
+                                    https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
+                                </a>
+                            </div>
+                        {% elif FLASK_ENV == 'development' %}
+                            <div class="col-md-8 col-12">
+                                <a href="https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
+                                    https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
+                                </a>
+                            </div>
+                        {% else %}
+                            <div class="col-md-8 col-12">
+                                <a href="https://zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}" target="_blank">
+                                    https://sandbox.zenodo.org/records/{{ dataset.ds_meta_data.deposition_id }}
+                                </a>
+                            </div>
+                        {% endif %}
 
                 </div>
                 {% endif %}

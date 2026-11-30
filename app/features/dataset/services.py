@@ -137,10 +137,26 @@ class DataSetService(BaseService):
     def update_metadata(self, dataset: DataSet, form) -> None:
         metadata = dataset.ds_meta_data
         values = form.get_dsmetadata()
+        new_authors = form.get_authors()
+
+        def normalize_authors(authors):
+            return [(a["name"] or "", a["affiliation"] or "", a["orcid"] or "") for a in authors]
+
+        current_authors = [{"name": a.name, "affiliation": a.affiliation, "orcid": a.orcid} for a in metadata.authors]
+        has_changes = (
+            (metadata.title or "") != (values["title"] or "")
+            or (metadata.description or "") != (values["description"] or "")
+            or (metadata.tags or "") != (values["tags"] or "")
+            or normalize_authors(current_authors) != normalize_authors(new_authors)
+        )
+
         metadata.title = values["title"]
         metadata.description = values["description"]
         metadata.tags = values["tags"]
-        metadata.authors = [Author(**author_data) for author_data in form.get_authors()]
+        metadata.authors = [Author(**author_data) for author_data in new_authors]
+
+        if has_changes:
+            metadata.version_minor = (metadata.version_minor or 0) + 1
 
         try:
             self.repository.session.commit()

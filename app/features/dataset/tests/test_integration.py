@@ -94,6 +94,27 @@ def test_unsynchronized_dataset_page_renders_for_its_owner(test_client):
     assert "Data Management Plan" in body
 
 
+def test_editing_dataset_metadata_increments_and_displays_minor_version(test_client):
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        dataset_id = _make_dataset(user_id, title="Versioned dataset").id
+
+    for version, title in [("v1.1", "Updated dataset"), ("v1.2", "Updated again")]:
+        response = test_client.post(
+            f"/dataset/{dataset_id}/edit",
+            data={
+                "title": title,
+                "desc": f"Description for {title}",
+                "tags": "tag1,tag2",
+                "authors-0-name": "Dataset author",
+            },
+            follow_redirects=True,
+        )
+
+        assert response.status_code == 200
+        assert b'id="dataset_version">' + version.encode() + b"</span>" in response.data
+
+
 def test_unsynchronized_dataset_page_404s_once_the_dataset_has_a_doi(test_client):
     user_id = _signup(test_client)
     with test_client.application.app_context():

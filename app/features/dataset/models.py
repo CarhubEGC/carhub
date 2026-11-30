@@ -53,6 +53,8 @@ class DSMetrics(db.Model):
 class DSMetaData(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     deposition_id = db.Column(db.Integer)
+    version_major = db.Column(db.Integer, nullable=False, default=1, server_default="1")
+    version_minor = db.Column(db.Integer, nullable=False, default=0, server_default="0")
     title = db.Column(db.String(120), nullable=False)
     description = db.Column(db.Text, nullable=False)
     publication_type = db.Column(SQLAlchemyEnum(PublicationType), nullable=False)
@@ -62,6 +64,10 @@ class DSMetaData(db.Model):
     ds_metrics_id = db.Column(db.Integer, db.ForeignKey("ds_metrics.id"))
     ds_metrics = db.relationship("DSMetrics", uselist=False, backref="ds_meta_data", cascade="all, delete")
     authors = db.relationship("Author", backref="ds_meta_data", lazy=True, cascade="all, delete")
+
+    @property
+    def version(self):
+        return f"v{self.version_major}.{self.version_minor}"
 
 
 class DataSet(db.Model):
@@ -89,9 +95,7 @@ class DataSet(db.Model):
 
     def get_zenodo_url(self):
         if self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id:
-            from app.features.zenodo.services import ZenodoService
-
-            return ZenodoService.get_record_url(self.ds_meta_data.deposition_id)
+            return f"https://zenodo.org/record/{self.ds_meta_data.deposition_id}"
         return None
 
     def get_files_count(self):
@@ -121,6 +125,7 @@ class DataSet(db.Model):
             "publication_type": self.get_cleaned_publication_type(),
             "publication_doi": self.ds_meta_data.publication_doi,
             "dataset_doi": self.ds_meta_data.dataset_doi,
+            "version": self.ds_meta_data.version,
             "tags": self.ds_meta_data.tags.split(",") if self.ds_meta_data.tags else [],
             "url": self.get_uvlhub_doi(),
             "download": f'{request.host_url.rstrip("/")}/dataset/download/{self.id}',
