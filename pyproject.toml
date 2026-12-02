@@ -65,3 +65,10 @@ markers = [
     "e2e: browser-driven end-to-end tests (requires the selenium grid)",
     "load: locust load tests (run via `rosemary locust`)",
 ]
+
+[tool.coverage.run]
+source = ["app", "fakenodo"]
+omit = ["*/tests/*"]
+
+[tool.coverage.report]
+include_namespace_packages = true
