@@ -64,6 +64,38 @@ jobs:
           pip install -r requirements.txt
           pip install -e ./rosemary
 
-      # Step 4: Run only all test except for unit tests files
+      # Selenium uses seeded data before the integration tests reset the database.
+      - name: Run Selenium tests
+        timeout-minutes: 20
+        shell: bash
+        env:
+          FLASK_ENV: development
+          DOMAIN: '127.0.0.1:5000'
+          SELENIUM_GRID_URL: http://127.0.0.1:9515
+          SELENIUM_TARGET_URL: http://127.0.0.1:5000
+        run: |
+          flask --app app db upgrade
+          FLASK_APP=app rosemary db:seed -y
+
+          flask --app app run --host 127.0.0.1 --port 5000 > "$RUNNER_TEMP/carhub-selenium.log" 2>&1 &
+          app_pid=$!
+          xvfb-run -a "$CHROMEWEBDRIVER/chromedriver" --port=9515 --verbose > "$RUNNER_TEMP/chromedriver.log" 2>&1 &
+          driver_pid=$!
+          cleanup() {
+            status=$?
+            kill "$app_pid" "$driver_pid" 2>/dev/null || true
+            if (( status != 0 )); then
+              tail -n 100 "$RUNNER_TEMP/carhub-selenium.log" "$RUNNER_TEMP/chromedriver.log"
+            fi
+          }
+          trap cleanup EXIT
+
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-max-time 60 \
+            --max-time 5 "$SELENIUM_TARGET_URL/" > /dev/null
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-max-time 60 \
+            --max-time 5 "$SELENIUM_GRID_URL/status" | jq -e '.value.ready == true'
+
+          pytest app/features/ -o python_files=test_selenium.py
+
       - name: Run Tests
-        run: pytest app/features/ fakenodo/tests/ --ignore-glob='*test_unit*'
+        run: pytest app/features/ fakenodo/tests/ --ignore-glob='*test_unit*' --ignore-glob='*selenium*'
