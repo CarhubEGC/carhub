@@ -19,7 +19,26 @@ def init_feature(app: Flask) -> None:
     login_manager.login_view = "auth.login"
 
     @login_manager.user_loader
-    def load_user(user_id):
-        from app.features.auth.models import User
+    def load_user(session_identity):
+        from datetime import datetime, timezone
 
-        return User.query.get(int(user_id))
+        from app import db
+        from app.features.auth.models import AuthenticationSession, User
+
+        try:
+            user_id, session_id = session_identity.split(":", 1)
+            user_id = int(user_id)
+        except (AttributeError, ValueError):
+            return None
+
+        auth_session = AuthenticationSession.query.filter_by(id=session_id, user_id=user_id).first()
+        if auth_session is None:
+            return None
+
+        auth_session.last_activity = datetime.now(timezone.utc)
+        user = db.session.get(User, user_id)
+        if user is None:
+            return None
+        user._auth_session_id = session_id
+        db.session.commit()
+        return user
