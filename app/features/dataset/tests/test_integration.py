@@ -8,9 +8,10 @@ import io
 from datetime import datetime, timezone
 
 import pytest
+from bs4 import BeautifulSoup
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import PublicationType
+from app.features.dataset.models import DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
@@ -57,6 +58,10 @@ def _attach_file(dataset, name="file1.uvl", size=2048):
     return HubfileRepository().create(name=name, checksum="deadbeef", size=size, feature_model_id=feature_model.id)
 
 
+def _history_values(entry):
+    return [" ".join(value.get_text(" ").split()) for value in entry.select("dd")]
+
+
 def test_upload_page_redirects_anonymous_visitors_to_login(test_client):
     response = test_client.get("/dataset/upload", follow_redirects=False)
 
@@ -94,10 +99,13 @@ def test_unsynchronized_dataset_page_renders_for_its_owner(test_client):
     assert "Data Management Plan" in body
 
 
-def test_editing_dataset_metadata_increments_and_displays_minor_version(test_client):
+def test_editing_dataset_metadata_records_and_displays_history(test_client, monkeypatch):
+    monkeypatch.setattr("app.features.dataset.routes.dataset_service.update_deposition_metadata", lambda *_: None)
     user_id = _signup(test_client)
+    doi = "10.1234/versioned"
+    dataset_url = f"/doi/{doi}/"
     with test_client.application.app_context():
-        dataset_id = _make_dataset(user_id, title="Versioned dataset").id
+        dataset_id = _make_dataset(user_id, title="Versioned dataset", doi=doi).id
 
     for version, title in [("v1.1", "Updated dataset"), ("v1.2", "Updated again")]:
         response = test_client.post(
@@ -112,7 +120,87 @@ def test_editing_dataset_metadata_increments_and_displays_minor_version(test_cli
         )
 
         assert response.status_code == 200
+        assert response.request.path == dataset_url
         assert b'id="dataset_version">' + version.encode() + b"</span>" in response.data
+
+    response = test_client.post(
+        f"/dataset/{dataset_id}/edit",
+        data={
+            "title": "Updated again",
+            "desc": "Description for Updated again",
+            "tags": "tag1,tag2",
+            "authors-0-name": "Dataset author",
+        },
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    history = BeautifulSoup(response.data, "html.parser").select_one("#dataset_revision_history")
+    assert history is not None
+    entries = history.find_all("li", recursive=False)
+    assert [entry.strong.get_text(strip=True) for entry in entries] == ["v1.2", "v1.1"]
+    for entry, before, after in zip(
+        entries, ["Updated dataset", "Versioned dataset"], ["Updated again", "Updated dataset"]
+    ):
+        assert "Olivia Owner" in entry.get_text(" ", strip=True)
+        assert [field.get_text(strip=True) for field in entry.select("dt")][:2] == ["Title", "Description"]
+        assert _history_values(entry)[:4] == [
+            f"Before {before}",
+            f"After {after}",
+            f"Before Description for {before}",
+            f"After Description for {after}",
+        ]
+    assert _history_values(entries[1])[4:] == ["Before —", "After Dataset author"]
+
+    with test_client.application.app_context():
+        revisions = DataSetRevision.query.filter_by(dataset_id=dataset_id).order_by(DataSetRevision.id).all()
+        assert [revision.version for revision in revisions] == ["v1.1", "v1.2"]
+        first, second = revisions
+        assert first.editor_id == second.editor_id == user_id
+        assert first.created_at <= second.created_at
+        for entry, revision in zip(entries, reversed(revisions)):
+            assert entry.time["datetime"] == f"{revision.created_at.isoformat()}Z"
+        assert first.changes["authors"]["after"][0]["name"] == "Dataset author"
+        assert second.changes == {
+            "title": {"before": "Updated dataset", "after": "Updated again"},
+            "description": {
+                "before": "Description for Updated dataset",
+                "after": "Description for Updated again",
+            },
+        }
+
+
+@pytest.mark.parametrize("signed_in", [False, True], ids=["anonymous", "non-owner"])
+def test_dataset_history_hides_editor_identity_from_visitors(test_client, signed_in):
+    user_id = _signup(test_client)
+    doi = "10.1234/history"
+    edited_at = datetime(2026, 12, 1, 10, 30)
+    with test_client.application.app_context():
+        dataset = _make_dataset(user_id, title="New title", doi=doi)
+        dataset.ds_meta_data.version_minor = 1
+        dataset.revisions.append(
+            DataSetRevision(
+                editor_id=user_id,
+                version="v1.1",
+                created_at=edited_at,
+                changes={"title": {"before": "Old title", "after": "New title"}},
+            )
+        )
+        DataSetRepository().session.commit()
+
+    test_client.get("/logout")
+    if signed_in:
+        _signup(test_client, email="visitor@example.com")
+
+    response = test_client.get(f"/doi/{doi}/")
+    assert response.status_code == 200
+    history = BeautifulSoup(response.data, "html.parser").select_one("#dataset_revision_history")
+    assert history is not None
+    assert history.strong.get_text(strip=True) == "v1.1"
+    assert history.time["datetime"] == "2026-12-01T10:30:00Z"
+    assert history.dt.get_text(strip=True) == "Title"
+    assert _history_values(history) == ["Before Old title", "After New title"]
+    assert "Olivia Owner" not in history.get_text(" ", strip=True)
+    assert f"User {user_id}" not in history.get_text(" ", strip=True)
 
 
 def test_unsynchronized_dataset_page_404s_once_the_dataset_has_a_doi(test_client):
