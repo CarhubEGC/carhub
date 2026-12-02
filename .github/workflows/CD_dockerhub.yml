@@ -10,31 +10,61 @@ on:
   release:
     # Trigger only when a release is published
     types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   push_to_registry:
     runs-on: ubuntu-24.04
 
     steps:
-      
-      # Step 1: Check out the repository code
       - uses: actions/checkout@v5
 
-      # Step 2: Log in to Docker Hub using secrets
+      - name: Build production image
+        shell: bash
+        run: |
+          VERSION=$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')
+          if [[ ! "$VERSION" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ || "$VERSION" == latest ]]; then
+            echo "::error::The project version must be a Docker-compatible tag other than latest."
+            exit 1
+          fi
+
+          # Stream only the inputs needed by the production Dockerfile.
+          tar --exclude='__pycache__' --exclude='*.pyc' --exclude='*.pyo' -cf - \
+            docker/images/Dockerfile.prod docker/entrypoints/production_entrypoint.sh \
+            app migrations pyproject.toml requirements.txt scripts/wait-for-db.sh \
+            fakenodo/app.py fakenodo/database.py fakenodo/routes.py \
+            | docker build --build-arg "VERSION_TAG=$VERSION" --tag "carhub:$VERSION" \
+                --file docker/images/Dockerfile.prod -
+          echo "CARHUB_VERSION=$VERSION" >> "$GITHUB_ENV"
+
       - name: Log in to Docker Hub
+        if: github.event_name == 'release'
         uses: docker/login-action@v3.6.0
         with:
           username: ${{ secrets.DOCKER_USER }}
           password: ${{ secrets.DOCKER_PASSWORD }}
 
-      # Step 3: Build and push the Docker image
-      - name: Build and push Docker image
+      - name: Publish release image
+        if: github.event_name == 'release'
+        env:
+          IMAGE: ${{ secrets.DOCKER_USER }}/carhub
         run: |
-          TAG=${{ github.event.release.tag_name }}
-          IMAGE=${{ secrets.DOCKER_USER }}/uvlhub
+          docker tag "carhub:$CARHUB_VERSION" "$IMAGE:$CARHUB_VERSION"
+          docker push "$IMAGE:$CARHUB_VERSION"
 
-          docker build --build-arg VERSION_TAG=$TAG -t $IMAGE:$TAG -f docker/images/Dockerfile.prod .
-          docker push $IMAGE:$TAG
-
-          docker tag $IMAGE:$TAG $IMAGE:latest
-          docker push $IMAGE:latest
+  attach_deployment:
+    if: github.event_name == 'release'
+    needs: push_to_registry
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - name: Attach deployment Compose file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload --clobber -- "$RELEASE_TAG" docker/docker-compose.release.yml

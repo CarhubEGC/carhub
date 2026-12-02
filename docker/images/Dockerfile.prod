@@ -45,6 +45,7 @@ ENV PYTHONPATH=/workspace
 
 # Copy files
 COPY app/ ./app
+COPY fakenodo/app.py fakenodo/database.py fakenodo/routes.py ./fakenodo/
 COPY migrations/ ./migrations
 # The feature loader reads [tool.splent] from the directory above app/.
 # Without this file the declarative filter is inactive and every package
@@ -60,6 +61,7 @@ RUN find . -type d -name "__pycache__" -exec rm -r {} + && \
 
 # Copy the wait-for-db.sh script and set execution permissions
 COPY --chmod=0755 scripts/wait-for-db.sh ./scripts/
+COPY --chmod=0755 docker/entrypoints/production_entrypoint.sh /workspace/production_entrypoint.sh
 
 # Add an argument for version tag
 ARG VERSION_TAG
@@ -69,3 +71,5 @@ RUN echo $VERSION_TAG > /workspace/.version
 
 # Expose port 5000
 EXPOSE 5000
+
+CMD ["/workspace/production_entrypoint.sh"]
