@@ -64,6 +64,6 @@ jobs:
           pip install -r requirements.txt
           pip install -e ./rosemary
 
-      # Step 4: Run only unit tests from test_unit.py files
+      # Step 4: Run only all test except for unit tests files
       - name: Run Tests
-        run: pytest app/features/ --ignore-glob='*selenium*'
+        run: pytest app/features/ fakenodo/tests/ --ignore-glob='*test_unit*'

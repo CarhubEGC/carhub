@@ -5,11 +5,12 @@ import shutil
 import uuid
 from typing import Optional
 
+import requests
 from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import DataSet, DSMetaData, DSViewRecord
+from app.features.dataset.models import Author, DataSet, DataSetRevision, DSMetaData, DSViewRecord
 from app.features.dataset.repositories import (
     AuthorRepository,
     DataSetRepository,
@@ -132,6 +133,92 @@ class DataSetService(BaseService):
 
     def update_dsmetadata(self, id, **kwargs):
         return self.dsmetadata_repository.update(id, **kwargs)
+
+    def update_metadata(self, dataset: DataSet, form, editor_id: int) -> None:
+        metadata = dataset.ds_meta_data
+        values = form.get_dsmetadata()
+        new_authors = form.get_authors()
+
+        changes = {}
+        for field in ("title", "description", "tags"):
+            previous = getattr(metadata, field)
+            if (previous or "") != (values[field] or ""):
+                changes[field] = {"before": previous, "after": values[field]}
+
+        current_authors = [{"name": a.name, "affiliation": a.affiliation, "orcid": a.orcid} for a in metadata.authors]
+        if [{key: value or "" for key, value in author.items()} for author in current_authors] != [
+            {key: value or "" for key, value in author.items()} for author in new_authors
+        ]:
+            changes["authors"] = {"before": current_authors, "after": new_authors}
+
+        if not changes:
+            return
+
+        for field in changes:
+            if field == "authors":
+                metadata.authors = [Author(**author_data) for author_data in new_authors]
+            else:
+                setattr(metadata, field, values[field])
+
+        metadata.version_minor = (metadata.version_minor or 0) + 1
+        try:
+            self.repository.session.add(
+                DataSetRevision(dataset_id=dataset.id, editor_id=editor_id, version=metadata.version, changes=changes)
+            )
+            self.repository.session.commit()
+        except Exception:
+            self.repository.session.rollback()
+            raise
+
+    def update_deposition_metadata(self, dataset: DataSet, form) -> None:
+        from app.features.zenodo.services import ZenodoService
+
+        zenodo = ZenodoService()
+        values = form.get_dsmetadata()
+        publication_type = dataset.ds_meta_data.publication_type
+        creators = [
+            {
+                "name": author["name"],
+                **({"affiliation": author["affiliation"]} if author["affiliation"] else {}),
+                **({"orcid": author["orcid"]} if author["orcid"] else {}),
+            }
+            for author in form.get_authors()
+        ]
+        tags = values["tags"]
+        zenodo_metadata = {
+            "title": values["title"],
+            "upload_type": "dataset" if publication_type.value == "none" else "publication",
+            **({"publication_type": publication_type.value} if publication_type.value != "none" else {}),
+            "description": values["description"],
+            "creators": creators,
+            "keywords": ["uvlhub"] if not tags else tags.split(", ") + ["uvlhub"],
+            "related_identifiers": (
+                [{"identifier": dataset.ds_meta_data.publication_doi, "relation": "isSupplementTo"}]
+                if dataset.ds_meta_data.publication_doi
+                else []
+            ),
+            "access_right": "open",
+            "license": "CC-BY-4.0",
+        }
+
+        edit_url = f"{zenodo.ZENODO_API_URL}/{dataset.ds_meta_data.deposition_id}/actions/edit"
+        edit_response = requests.post(edit_url, params=zenodo.params, headers=zenodo.headers)
+        publish_after_update = edit_response.status_code != 404
+        if publish_after_update and edit_response.status_code != 201:
+            raise Exception(f"Failed to edit deposition. Response code: {edit_response.status_code}")
+
+        deposition_url = f"{zenodo.ZENODO_API_URL}/{dataset.ds_meta_data.deposition_id}"
+        update_response = requests.put(
+            deposition_url,
+            params=zenodo.params,
+            json={"metadata": zenodo_metadata},
+            headers=zenodo.headers,
+        )
+        if update_response.status_code not in (200, 201):
+            raise Exception(f"Failed to update deposition metadata. Response code: {update_response.status_code}")
+
+        if publish_after_update:
+            zenodo.publish_deposition(dataset.ds_meta_data.deposition_id)
 
     def save_temp_uvl(self, file, current_user) -> dict:
         """Persist an uploaded UVL file under the current user's temp folder.

@@ -39,9 +39,55 @@
                     <h1><b>{{ dataset.ds_meta_data.title }}</b></h1>
                     <div>
                         <span class="badge bg-secondary">{{ dataset.get_cleaned_publication_type() }}</span>
+                        <span class="badge bg-light text-dark" id="dataset_version">{{ dataset.ds_meta_data.version }}</span>
+                        {% if current_user.is_authenticated and current_user.id == dataset.user_id %}
+                        <a href="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}" class="btn btn-outline-primary btn-sm ms-2">
+                            Edit metadata
+                        </a>
+                        {% endif %}
                     </div>
                 </div>
                 <p class="text-secondary">{{ dataset.created_at.strftime('%B %d, %Y at %I:%M %p') }}</p>
+
+                {% if dataset.revisions %}
+                <details class="mb-4">
+                    <summary>History</summary>
+                    <ol id="dataset_revision_history" class="mt-2">
+                        {% for revision in dataset.revisions %}
+                        <li class="mb-3">
+                            <strong>{{ revision.version }}</strong>
+                            <time datetime="{{ revision.created_at.isoformat() }}Z">{{ revision.created_at.strftime('%Y-%m-%d %H:%M UTC') }}</time>
+                            {% if current_user.is_authenticated and current_user.id == dataset.user_id %}
+                                {% if revision.editor and revision.editor.profile %}
+                                · {{ revision.editor.profile.name }} {{ revision.editor.profile.surname }}
+                                {% elif revision.editor_id %}
+                                · User {{ revision.editor_id }}
+                                {% else %}
+                                · Deleted user
+                                {% endif %}
+                            {% endif %}
+                            <dl class="mb-0">
+                                {% for field, change in revision.changes.items() %}
+                                <dt>{{ field|capitalize }}</dt>
+                                {% for label, value in [('Before', change.before), ('After', change.after)] %}
+                                <dd>
+                                    {{ label }}
+                                    {% if field == 'authors' %}
+                                        {% for author in value %}
+                                        <span>{{ author.name }}{% if author.affiliation %} ({{ author.affiliation }}){% endif %}{% if author.orcid %} · {{ author.orcid }}{% endif %}</span>{% if not loop.last %}, {% endif %}
+                                        {% else %}—{% endfor %}
+                                    {% else %}
+                                        {{ value or '—' }}
+                                    {% endif %}
+                                </dd>
+                                {% endfor %}
+                                {% endfor %}
+                            </dl>
+                        </li>
+                        {% endfor %}
+                    </ol>
+                </details>
+                {% endif %}
 
                 <div class="row mb-4">
 

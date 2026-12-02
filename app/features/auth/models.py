@@ -30,7 +30,22 @@ class User(db.Model, UserMixin):
     def check_password(self, password):
         return check_password_hash(self.password, password)
 
+    def get_id(self):
+        session_id = getattr(self, "_auth_session_id", None)
+        if session_id is None:
+            return str(self.id)
+        return f"{self.id}:{session_id}"
+
     def temp_folder(self) -> str:
         from app.features.auth.services import AuthenticationService
 
         return AuthenticationService().temp_folder_by_user(self)
+
+
+class AuthenticationSession(db.Model):
+    id = db.Column(db.String(64), primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False, index=True)
+    user_agent = db.Column(db.String(512), nullable=False, default="")
+    ip_address = db.Column(db.String(45))
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    last_activity = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
