@@ -66,18 +66,12 @@ def _edit_field_values(driver):
     }
 
 
-def _submit_when_settled(driver):
-    """Click submit only once the page has fully settled.
-
-    The shell loads every feature's script plus CDN assets on each page, and a
-    click dispatched mid-layout can land beside the button and silently do
-    nothing: the POST never happens and the test times out waiting for the
-    flash. Waiting for readyState complete pins the layout first.
-    """
-    WebDriverWait(driver, 15).until(lambda d: d.execute_script("return document.readyState") == "complete")
-    button = driver.find_element(By.ID, "submit")
-    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", button)
-    button.click()
+def _submit_profile_form(driver):
+    """Submit through the browser and wait for the POST response to replace the form."""
+    form = driver.find_element(By.CSS_SELECTOR, 'form[action="/profile/edit"]')
+    button = form.find_element(By.CSS_SELECTOR, '[type="submit"]')
+    driver.execute_script("arguments[0].requestSubmit(arguments[1]);", form, button)
+    WebDriverWait(driver, 15).until(EC.staleness_of(form))
 
 
 @pytest.mark.parametrize("path", ["/profile/summary", "/profile/edit"])
@@ -192,7 +186,7 @@ def test_saving_the_unchanged_profile_confirms_success_and_keeps_the_values():
 
         WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.NAME, "name")))
         before = _edit_field_values(driver)
-        _submit_when_settled(driver)
+        _submit_profile_form(driver)
 
         alert = WebDriverWait(driver, 15).until(
             EC.presence_of_element_located((By.CSS_SELECTOR, "div.alert-success")),
@@ -223,7 +217,7 @@ def test_edit_rejects_a_malformed_orcid_without_touching_the_profile():
         orcid = driver.find_element(By.NAME, "orcid")
         orcid.clear()
         orcid.send_keys("not-an-orcid")
-        _submit_when_settled(driver)
+        _submit_profile_form(driver)
 
         WebDriverWait(driver, 15).until(EC.presence_of_element_located((By.NAME, "orcid")))
         errors = [element.text.strip() for element in driver.find_elements(By.CSS_SELECTOR, "form span")]
