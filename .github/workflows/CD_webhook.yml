@@ -5,34 +5,54 @@ on:
     branches: [trunk, main]
 
 permissions:
-  actions: read
+  contents: read
+  pull-requests: read
 
 concurrency:
   group: render-deploy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check_ci:
+  commits:
     if: github.event.deleted == false
-    uses: ./.github/workflows/check_branch_ci.yml
-    with:
-      branch: ${{ github.ref_name }}
-      sha: ${{ github.sha }}
+    uses: ./.github/workflows/CI_commits.yml
 
-  deploy:
-    needs: check_ci
+  lint:
+    if: github.event.deleted == false
+    uses: ./.github/workflows/CI_lint.yml
+
+  unit_tests:
+    if: github.event.deleted == false
+    uses: ./.github/workflows/CI_pytest_unitarios.yml
+
+  integration_tests:
+    if: github.event.deleted == false && github.ref_name == 'main'
+    uses: ./.github/workflows/CI_pytest.yml
+
+  move_to_done:
+    if: github.event.deleted == false && github.ref_name == 'main'
+    uses: ./.github/workflows/CI_move_to_done.yml
+    secrets:
+      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+
+  move_to_preproduction:
+    if: github.event.deleted == false && github.ref_name == 'trunk'
+    uses: ./.github/workflows/CI_move_to_preproduction.yml
+    secrets:
+      PROJECT_TOKEN: ${{ secrets.PROJECT_TOKEN }}
+
+  deploy_preproduction:
+    needs: [commits, lint, unit_tests, move_to_preproduction]
+    if: github.ref_name == 'trunk'
+    uses: ./.github/workflows/render_deploy.yml
     permissions: {}
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Trigger Render deployment
-        env:
-          RENDER_DEPLOY_HOOK_URL: ${{ secrets[github.ref_name == 'trunk' && 'RENDER_PREPRODUCTION_DEPLOY_HOOK_URL' || 'RENDER_PRODUCTION_DEPLOY_HOOK_URL'] }}
-        run: |
-          if [[ -z "$RENDER_DEPLOY_HOOK_URL" ]]; then
-            echo "::error::Render Deploy Hook secret is missing for branch $GITHUB_REF_NAME."
-            exit 1
-          fi
+    secrets:
+      deploy_hook_url: ${{ secrets.RENDER_PREPRODUCTION_DEPLOY_HOOK_URL }}
 
-          curl --silent --fail --output /dev/null --max-time 30 \
-            --request POST --url-query "ref=$GITHUB_SHA" --url "$RENDER_DEPLOY_HOOK_URL" \
-            || { echo "::error::Render did not accept the deployment request."; exit 1; }
+  deploy_production:
+    needs: [commits, lint, unit_tests, integration_tests, move_to_done]
+    if: github.ref_name == 'main'
+    uses: ./.github/workflows/render_deploy.yml
+    permissions: {}
+    secrets:
+      deploy_hook_url: ${{ secrets.RENDER_PRODUCTION_DEPLOY_HOOK_URL }}

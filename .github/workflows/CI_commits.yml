@@ -7,8 +7,9 @@
 name: Commits Syntax Checker
 
 on:
-  # Trigger the workflow on every push to any branch
+  workflow_call:
   push:
+    branches-ignore: [main, trunk]
   # Trigger the workflow on every pull request (opened, synchronized, or updated)
   pull_request:
 

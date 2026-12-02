@@ -8,8 +8,7 @@
 name: UnitPytest
 
 on:
-  push:
-    branches: [main, trunk]
+  workflow_call:
   pull_request:
     branches: [main, trunk]
 

@@ -16,18 +16,59 @@ permissions:
   contents: read
 
 jobs:
-  check_ci:
+  main_push_checks:
     if: github.event_name == 'release'
     permissions:
       actions: read
-    uses: ./.github/workflows/check_branch_ci.yml
-    with:
-      branch: ${{ github.event.release.target_commitish }}
-      sha: ${{ github.sha }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify push checks for the tagged commit on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          main_runs() {
+            gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs" \
+              -f head_sha="$GITHUB_SHA" -f branch=main -f event=push -F per_page=100
+          }
+
+          run_id=$(main_runs CD_webhook.yml | jq -r '.workflow_runs | max_by(.id) | .id // empty')
+          if [[ -n "$run_id" ]]; then
+            jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[]')
+            if jq -es '
+              any(.[]; (.name | startswith("commits / ")) and .conclusion == "success")
+              and any(.[]; (.name | startswith("move_to_done / ")) and .conclusion == "success")
+            ' <<< "$jobs" > /dev/null; then
+              exit 0
+            fi
+          fi
+
+          # Older commits recorded these checks as independent workflows.
+          for workflow in CI_commits.yml CI_move_to_done.yml; do
+            result=$(main_runs "$workflow" | jq -r '.workflow_runs | max_by(.id) | .conclusion // "pending"')
+            if [[ "$result" != success ]]; then
+              echo "::error::$workflow has no successful main push check for $GITHUB_SHA ($result)."
+              exit 1
+            fi
+          done
+
+  lint:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/CI_lint.yml
+
+  unit_tests:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/CI_pytest_unitarios.yml
+
+  integration_tests:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/CI_pytest.yml
 
   push_to_registry:
-    needs: check_ci
-    if: ${{ !cancelled() && (needs.check_ci.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.check_ci.result == 'skipped')) }}
+    needs: [main_push_checks, lint, unit_tests, integration_tests]
+    if: ${{ !cancelled() && (success() || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-24.04
 
     steps:
