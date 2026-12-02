@@ -75,7 +75,7 @@ jobs:
           SELENIUM_TARGET_URL: http://127.0.0.1:5000
         run: |
           flask --app app db upgrade
-          FLASK_APP=app rosemary db:seed -y
+          FLASK_APP=app python -m rosemary db:seed -y
 
           flask --app app run --host 127.0.0.1 --port 5000 > "$RUNNER_TEMP/carhub-selenium.log" 2>&1 &
           app_pid=$!
