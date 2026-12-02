@@ -56,10 +56,11 @@ class DepositionService:
             port=int(os.environ["FAKENODO_DB_PORT"]),
             database=os.environ["FAKENODO_DB_NAME"],
             username=os.environ["FAKENODO_DB_USER"],
-            password=os.environ["FAKENODO_DB_PASSWORD"],
             query={"charset": "utf8mb4"},
         )
-        return cls(create_engine(url, pool_pre_ping=True, hide_parameters=True))
+        # PyMySQL encodes password strings as Latin-1, regardless of charset.
+        password = os.environ["FAKENODO_DB_PASSWORD"].encode("utf-8")
+        return cls(create_engine(url, connect_args={"password": password}, pool_pre_ping=True, hide_parameters=True))
 
     def create(self, metadata: dict) -> dict:
         with self._lock, self.engine.begin() as connection:

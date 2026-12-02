@@ -1,0 +1,83 @@
+name: carhub-release
+
+services:
+  web:
+    image: ${CARHUB_IMAGE:?Define CARHUB_IMAGE with the versioned CarHub image}
+    environment:
+      FLASK_ENV: production
+      DOMAIN: ${DOMAIN:-localhost:8080}
+      SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY}
+      WORKING_DIR: /workspace
+      MARIADB_HOSTNAME: db
+      MARIADB_PORT: "3306"
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-carhub}
+      MARIADB_USER: ${MARIADB_USER:-carhub}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Define MARIADB_PASSWORD}
+      ZENODO_API_URL: http://fakenodo:5000/api/deposit/depositions
+    ports:
+      - "${CARHUB_BIND_ADDRESS:-127.0.0.1}:${CARHUB_PORT:-8080}:5000"
+    volumes:
+      - uploads:/workspace/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      fakenodo:
+        condition: service_healthy
+
+  fakenodo:
+    image: ${CARHUB_IMAGE:?Define CARHUB_IMAGE with the versioned CarHub image}
+    environment:
+      FAKENODO_DB_HOST: fakenodo-db
+      FAKENODO_DB_PORT: "3306"
+      FAKENODO_DB_NAME: ${FAKENODO_DB_NAME:-fakenodo}
+      FAKENODO_DB_USER: ${FAKENODO_DB_USER:-fakenodo}
+      FAKENODO_DB_PASSWORD: ${FAKENODO_DB_PASSWORD:?Define FAKENODO_DB_PASSWORD}
+    command:
+      - sh
+      - -ec
+      - |
+        python -m flask --app fakenodo.app init-db
+        exec gunicorn --bind 0.0.0.0:5000 'fakenodo.app:create_app()'
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 5000), 2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      fakenodo-db:
+        condition: service_healthy
+
+  db:
+    image: mariadb:12.0.2
+    environment:
+      MARIADB_DATABASE: ${MARIADB_DATABASE:-carhub}
+      MARIADB_USER: ${MARIADB_USER:-carhub}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?Define MARIADB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - carhub-db:/var/lib/mysql
+
+  fakenodo-db:
+    image: mariadb:12.0.2
+    environment:
+      MARIADB_DATABASE: ${FAKENODO_DB_NAME:-fakenodo}
+      MARIADB_USER: ${FAKENODO_DB_USER:-fakenodo}
+      MARIADB_PASSWORD: ${FAKENODO_DB_PASSWORD:?Define FAKENODO_DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - fakenodo-db:/var/lib/mysql
+
+volumes:
+  uploads:
+  carhub-db:
+  fakenodo-db:

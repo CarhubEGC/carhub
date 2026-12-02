@@ -157,29 +157,22 @@ Por tanto, el CI actual no necesita secrets de producción, Filess.io ni un
 
 ## 9. Conectar CD con Render
 
-El workflow actual
-[`.github/workflows/CD_webhook.yml`](.github/workflows/CD_webhook.yml) llama a
-`https://WEBHOOK_DOMAIN/webhook/deploy` y envía `WEBHOOK_TOKEN`. Ese endpoint
-invoca Docker y espera un contenedor existente con acceso al socket de Docker.
-No es el mecanismo de despliegue de Render; no basta con rellenar esos dos
-secrets para que funcione allí. Para Render, la opción más sencilla es usar su
-integración nativa con los checks de GitHub:
+El workflow [CD_webhook.yml](.github/workflows/CD_webhook.yml) solicita a Render
+el despliegue del commit de cada push a `trunk` en preproducción y a `main`
+en producción cuando todos los workflows de CI de ese push terminan con éxito.
+Comprueba los resultados por rama y SHA. Si incorporas otro workflow de CI,
+añádelo a la lista de comprobaciones del CD.
 
-1. En los ajustes del servicio, seleccionar **After CI Checks Pass** en
-   **Auto-Deploy**.
-2. Conectar el servicio a la rama correcta: `trunk` para preproducción o `main`
-   para producción.
-3. Confirmar que el workflow Pytest se ejecuta en esa rama y termina en éxito.
-   Render desplegará ese commit después de que pasen los checks de GitHub.
+- En ambas ramas espera a Conventional Commits, Python Lint y UnitPytest.
+- En `trunk` también espera a Update issue status to Preproduction.
+- En `main` también espera a Pytest y Update issue status to Done.
 
-Con esta opción no se necesita un Deploy Hook URL ni un secret adicional para
-desplegar en Render. **On Commit** también despliega automáticamente, pero no
-espera a que pasen las pruebas. **Off** desactiva el auto-deploy.
-
-Si se decide invocar manualmente un Deploy Hook desde GitHub Actions, Render
-proporciona una URL secreta en los ajustes del servicio. En ese caso sí se puede
-guardarla como `RENDER_DEPLOY_HOOK_URL` y adaptar un workflow para hacerle una
-petición `POST` después del CI. No usar para ello el webhook propio actual.
+1. Vincular el servicio de preproducción a `trunk` y el de producción a `main`.
+2. Seleccionar **Off** en **Auto-Deploy** en ambos servicios para evitar
+   despliegues duplicados.
+3. Copiar el **Deploy Hook** de cada servicio desde **Settings → Deploy**.
+   Guardarlo en **GitHub → Settings → Secrets and variables → Actions** con el
+   nombre indicado en la tabla.
 
 ## 10. Qué secrets van en GitHub
 
@@ -187,7 +180,8 @@ Guardar cada secret solo donde lo consuma un workflow:
 
 | Secret de GitHub | Cuándo hace falta |
 |---|---|
-| `RENDER_DEPLOY_HOOK_URL` | Solo si un workflow invoca manualmente el Deploy Hook. No hace falta con **After CI Checks Pass**. |
+| `RENDER_PREPRODUCTION_DEPLOY_HOOK_URL` | URL del servicio de preproducción para los pushes a `trunk`. |
+| `RENDER_PRODUCTION_DEPLOY_HOOK_URL` | URL del servicio de producción para los pushes a `main`. |
 | `DOCKER_USER` y `DOCKER_PASSWORD` | Solo si se conserva [`.github/workflows/CD_dockerhub.yml`](.github/workflows/CD_dockerhub.yml), que publica la imagen en Docker Hub al crear una release. Usar un token de Docker Hub, no la contraseña personal. |
 
 Si Render construye directamente desde el repositorio con
@@ -195,16 +189,14 @@ Si Render construye directamente desde el repositorio con
 que Render ejecute la aplicación. El workflow actual de Docker Hub es opcional y
 se ejecuta en una **release**, no en cada push.
 
-No poner las credenciales de MariaDB en GitHub Actions: la aplicación necesita
-esas credenciales en Render. Tampoco configurar `WEBHOOK_DOMAIN` y
-`WEBHOOK_TOKEN` para Render si se sustituye el webhook propio por el Deploy Hook
-de Render.
+Configurar las credenciales de MariaDB en Render. GitHub Actions solo necesita
+las URL de los Deploy Hooks para iniciar ambos despliegues.
 
 ## 11. Verificación final
 
 1. Hacer push a `trunk`.
-2. Confirmar que **Pytest** termina correctamente en GitHub Actions.
-3. Confirmar que Render despliega la rama de preproducción y que sus logs muestran
+2. Confirmar que **Deploy to Render** se ejecuta correctamente en GitHub Actions.
+3. Confirmar que Render despliega el commit de preproducción y que sus logs muestran
    conexión a MariaDB y migraciones completadas.
 4. Abrir la URL pública de Render y probar la aplicación.
 5. Cuando preproducción esté validada, configurar producción como servicio y

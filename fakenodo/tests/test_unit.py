@@ -59,14 +59,15 @@ def test_app_uses_configured_database_to_create_and_read_deposition(monkeypatch)
     monkeypatch.setenv("FAKENODO_DB_PORT", "61000")
     monkeypatch.setenv("FAKENODO_DB_NAME", "fakenodo")
     monkeypatch.setenv("FAKENODO_DB_USER", "fakenodo")
-    monkeypatch.setenv("FAKENODO_DB_PASSWORD", "test-password")
+    monkeypatch.setenv("FAKENODO_DB_PASSWORD", "contraseña-de-prueba")
     engine = create_engine("sqlite://")
     database.deposits.create(engine)
 
     def use_test_engine(url, **kwargs):
         assert url.drivername == "mariadb+pymysql"
         assert (url.host, url.port, url.database) == ("mariadb.example.test", 61000, "fakenodo")
-        assert (url.username, url.password) == ("fakenodo", "test-password")
+        assert url.username == "fakenodo"
+        assert kwargs["connect_args"]["password"] == "contraseña-de-prueba".encode("utf-8")
         return engine
 
     monkeypatch.setattr(database, "create_engine", use_test_engine)
