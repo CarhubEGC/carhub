@@ -1,58 +1,57 @@
-# Despliegue local de CarHub con FakeNodo
+# Despliegue local de CarHub con la imagen de Docker Hub
 
-## 1. Preparar el entorno
+## 1. Descargar el Compose de la release
 
-Abre Docker Desktop y espera a que el motor esté activo. Ejecuta los comandos de esta guía en PowerShell desde la raíz del repositorio, en `trunk` o en una rama que incluya FakeNodo.
+Abre Docker Desktop en modo de contenedores Linux. En [GitHub Releases](https://github.com/CarhubEGC/carhub/releases), abre la versión que quieras desplegar y descarga `docker-compose.release.yml` de **Assets**. Guárdalo en una carpeta nueva y abre PowerShell desde esa carpeta. El CD adjunta el archivo cuando termina de publicar la imagen.
 
 ```powershell
-docker info
+docker info --format '{{.OSType}}'
 docker compose version
-
-if (-not (Test-Path .env)) {
-    Copy-Item .env.docker.example .env
-}
 ```
 
-El archivo de ejemplo configura CarHub para usar la MariaDB local de Docker. Si ya tienes un `.env`, comprueba que `MARIADB_HOSTNAME` sea `db` y que las credenciales correspondan a la base local.
+## 2. Configurar la imagen y las bases
 
-Compose usa `http://fakenodo:5000/api/deposit/depositions` por defecto. Si tienes `ZENODO_API_URL` configurada, déjala con ese valor o elimina la variable para que se aplique el valor por defecto. Puedes hacer la prueba sin `ZENODO_ACCESS_TOKEN` ni credenciales de filess.io.
+Crea un archivo `.env` junto a `docker-compose.release.yml` con este contenido. Sustituye `TU_USUARIO_DOCKERHUB` por la cuenta que publicó la imagen y los valores `CAMBIAR_...` por valores largos y distintos. Usa contraseñas nuevas para este entorno local.
 
-## 2. Arrancar el entorno
+```dotenv
+CARHUB_IMAGE=TU_USUARIO_DOCKERHUB/carhub:1.0.0
+DOMAIN=localhost:8080
+SECRET_KEY=CAMBIAR_CLAVE_DE_SESION
+MARIADB_DATABASE=carhub
+MARIADB_USER=carhub
+MARIADB_PASSWORD=CAMBIAR_CONTRASENA_CARHUB
+FAKENODO_DB_NAME=fakenodo
+FAKENODO_DB_USER=fakenodo
+FAKENODO_DB_PASSWORD=CAMBIAR_CONTRASENA_FAKENODO
+```
+
+Para la release `v1.0.0`, la etiqueta de Docker Hub es `1.0.0`, la versión del proyecto definida en `pyproject.toml`. Para otra release, usa la etiqueta que figure en Docker Hub. Si el repositorio de imágenes es privado, inicia sesión con `docker login` desde una cuenta con acceso.
+
+Compose configura las direcciones internas de ambas bases y conecta CarHub a FakeNodo. Guarda el `.env` para volver a usar las mismas credenciales cuando reinicies el entorno. MariaDB aplica el usuario y la contraseña de inicialización al crear cada volumen.
+
+## 3. Descargar la imagen y arrancar
 
 ```powershell
-docker compose -f docker/docker-compose.dev.yml up -d --build web nginx
-docker compose -f docker/docker-compose.dev.yml ps
+docker compose --env-file .env -f docker-compose.release.yml pull
+docker compose --env-file .env -f docker-compose.release.yml up -d --wait
+docker compose --env-file .env -f docker-compose.release.yml ps
 ```
 
-Compose inicia CarHub, Nginx, MariaDB, FakeNodo y Selenium Hub. La primera compilación puede tardar varios minutos. Cuando FakeNodo aparezca como `healthy` y CarHub haya terminado de inicializar la base, abre [CarHub local](http://localhost/).
+El Compose arranca CarHub, FakeNodo y dos MariaDB. CarHub aplica sus migraciones y FakeNodo crea la tabla `deposits` automáticamente. Abre [CarHub local](http://localhost:8080) cuando el servicio `web` esté en marcha.
 
-### Si la compilación de MariaDB se queda esperando
+Si el puerto 8080 está ocupado, añade `CARHUB_PORT=8081` al `.env`, cambia `DOMAIN` a `localhost:8081` y vuelve a ejecutar `up`.
 
-Si se detiene en `apt-get update` dentro del Dockerfile de MariaDB, cancela la compilación con `Ctrl+C`. Esta variante usa la imagen oficial de la misma versión, que ya trae el cliente de MariaDB. La configuración adicional se pasa por la entrada estándar de Compose.
+## 4. Comprobar la subida de un UVL
+
+1. Crea una cuenta desde **Sign up** e inicia sesión.
+2. En **Upload dataset**, sube un UVL, por ejemplo [`file1.uvl`](../app/features/dataset/uvl_examples/file1.uvl), y completa los campos del formulario.
+3. En **My datasets**, comprueba que aparece como sincronizado con un DOI como `10.5072/fakenodo.1`. Desde la página del dataset, usa **Check** para verificar que CarHub puede leer y validar el UVL.
+
+## 5. Consultar logs y detener el entorno
 
 ```powershell
-docker compose -f docker/docker-compose.dev.yml build web fakenodo
-
-@'
-services:
-  db:
-    build: !reset null
-    image: mariadb:12.0.2
-'@ | docker compose -f docker/docker-compose.dev.yml -f - up -d --no-build web nginx
+docker compose --env-file .env -f docker-compose.release.yml logs --tail 100 web fakenodo db fakenodo-db
+docker compose --env-file .env -f docker-compose.release.yml stop
 ```
 
-## 3. Probar una subida con FakeNodo
-
-1. Crea una cuenta en [Registro local](http://localhost/signup/) e inicia sesión. CarHub guarda esa cuenta en la MariaDB local.
-2. En **Upload dataset**, sube un archivo UVL. Puedes usar [`file1.uvl`](../app/features/dataset/uvl_examples/file1.uvl). Completa el título y la descripción del dataset, y los campos del modelo si aparecen en el formulario.
-3. Guarda y abre **My datasets**. El dataset debe aparecer como sincronizado con un DOI como `10.5072/fakenodo.1`.
-4. Abre el enlace al registro de FakeNodo o visita [`http://localhost/fakenodo/records/1`](http://localhost/fakenodo/records/1). Sustituye `1` por el ID de tu depósito. Comprueba que el JSON contiene el mismo DOI que muestra CarHub.
-
-## 4. Consultar logs y detener el entorno
-
-```powershell
-docker compose -f docker/docker-compose.dev.yml logs --tail 100 web fakenodo
-docker compose -f docker/docker-compose.dev.yml stop
-```
-
-Los usuarios y datasets de CarHub se conservan en el volumen de MariaDB. FakeNodo usa SQLite en memoria con la configuración de desarrollo y pierde sus depósitos al reiniciar el contenedor. Después de reiniciarlo, sube un dataset nuevo para repetir la prueba.
+Vuelve a ejecutar `up -d --wait` para retomarlo. Los volúmenes del proyecto `carhub-release` conservan las dos bases y los UVL al ejecutar `stop` o `down`. Usa `down -v` únicamente si quieres borrar esos datos.

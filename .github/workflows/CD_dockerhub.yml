@@ -16,7 +16,18 @@ permissions:
   contents: read
 
 jobs:
+  check_ci:
+    if: github.event_name == 'release'
+    permissions:
+      actions: read
+    uses: ./.github/workflows/check_branch_ci.yml
+    with:
+      branch: ${{ github.event.release.target_commitish }}
+      sha: ${{ github.sha }}
+
   push_to_registry:
+    needs: check_ci
+    if: ${{ !cancelled() && (needs.check_ci.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.check_ci.result == 'skipped')) }}
     runs-on: ubuntu-24.04
 
     steps:
