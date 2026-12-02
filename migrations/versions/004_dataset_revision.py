@@ -1,14 +1,14 @@
 """Store dataset metadata edit history.
 
-Revision ID: 003
-Revises: 002
+Revision ID: 004
+Revises: 003
 """
 import sqlalchemy as sa
 from alembic import op
 
 
-revision = "003"
-down_revision = "002"
+revision = "004"
+down_revision = "003"
 branch_labels = None
 depends_on = None
 
