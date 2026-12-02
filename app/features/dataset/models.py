@@ -5,6 +5,8 @@ from flask import request
 from sqlalchemy import Enum as SQLAlchemyEnum
 
 from app import db
+from app.features.zenodo.services import ZenodoService
+
 
 
 class PublicationType(Enum):
@@ -95,7 +97,7 @@ class DataSet(db.Model):
 
     def get_zenodo_url(self):
         if self.ds_meta_data.dataset_doi and self.ds_meta_data.deposition_id:
-            return f"https://zenodo.org/record/{self.ds_meta_data.deposition_id}"
+            return ZenodoService.get_record_url(self.ds_meta_data.deposition_id)
         return None
 
     def get_files_count(self):
