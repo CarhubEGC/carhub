@@ -1,0 +1,59 @@
+{% extends "base_template.html" %}
+
+{% block title %}Sessions and security{% endblock %}
+
+{% block content %}
+<h1 class="h3 mb-3">Active sessions</h1>
+
+<form method="post" action="{{ url_for('profile.close_other_sessions') }}" class="mb-3">
+    {{ action_form.hidden_tag() }}
+    <button type="submit" class="btn btn-danger">Close all other sessions</button>
+</form>
+
+<div class="card shadow-sm">
+    <div class="card-body">
+        {% if sessions %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>Device / browser</th>
+                        <th>IP address</th>
+                        <th>Created</th>
+                        <th>Last activity</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for session in sessions %}
+                    <tr>
+                        <td>
+                            {{ session.user_agent or "Unknown device" }}
+                            {% if session.id == current_session_id %}
+                            <span class="badge text-bg-primary">Current session</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ session.ip_address or "Unknown" }}</td>
+                        <td>{{ session.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</td>
+                        <td>{{ session.last_activity.strftime("%Y-%m-%d %H:%M UTC") }}</td>
+                        <td>
+                            <form method="post" action="{{ url_for('profile.close_session', session_id=session.id) }}">
+                                {{ action_form.hidden_tag() }}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Close</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="mb-0">No active sessions.</p>
+        {% endif %}
+    </div>
+</div>
+
+<p class="mt-3">
+    <a href="{{ url_for('profile.change_password') }}">Change password</a>
+</p>
+{% endblock %}
