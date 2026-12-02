@@ -1,9 +1,10 @@
 name: Update issue status to Done
 
 on:
-  push:
-    branches:
-      - main
+  workflow_call:
+    secrets:
+      PROJECT_TOKEN:
+        required: false
 
 jobs:
   update-issue-status:

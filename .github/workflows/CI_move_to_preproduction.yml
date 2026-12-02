@@ -1,9 +1,10 @@
 name: Update issue status to Preproduction
 
 on:
-  push:
-    branches:
-      - trunk
+  workflow_call:
+    secrets:
+      PROJECT_TOKEN:
+        required: false
 
 jobs:
   update-issue-status:

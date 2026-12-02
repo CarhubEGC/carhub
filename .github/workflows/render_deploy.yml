@@ -1,0 +1,26 @@
+name: Trigger Render deployment
+
+on:
+  workflow_call:
+    secrets:
+      deploy_hook_url:
+        required: true
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Trigger Render deployment
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.deploy_hook_url }}
+        run: |
+          if [[ -z "$RENDER_DEPLOY_HOOK_URL" ]]; then
+            echo "::error::Render Deploy Hook secret is missing for branch $GITHUB_REF_NAME."
+            exit 1
+          fi
+
+          curl --silent --fail --output /dev/null --max-time 30 \
+            --request POST --url-query "ref=$GITHUB_SHA" --url "$RENDER_DEPLOY_HOOK_URL" \
+            || { echo "::error::Render did not accept the deployment request."; exit 1; }
