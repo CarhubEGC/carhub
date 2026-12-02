@@ -38,7 +38,7 @@ def login():
     if request.method == "POST" and form.validate_on_submit():
         if authentication_service.login(form.email.data, form.password.data):
             return redirect(url_for("public.index"))
-        return form_error("auth/login_form.html", form, {"credentials": ["Invalid credentials"]})
+        return render_template("auth/login_form.html", form=form, error="Invalid credentials")
 
     return render_template("auth/login_form.html", form=form)
 

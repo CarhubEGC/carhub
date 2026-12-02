@@ -45,3 +45,7 @@ def test_login_with_invalid_credentials_keeps_form(test_client):
         follow_redirects=False,
     )
     assert response.status_code == 200
+    assert b"Invalid credentials" in response.data
+    assert b"Invalid credentials" not in test_client.get("/login").data
+    with test_client.session_transaction() as session:
+        assert ("error", "credentials: Invalid credentials") not in session.get("_flashes", [])
