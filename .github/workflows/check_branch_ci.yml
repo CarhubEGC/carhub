@@ -1,0 +1,54 @@
+name: Check branch CI
+
+on:
+  workflow_call:
+    inputs:
+      branch:
+        required: true
+        type: string
+      sha:
+        required: true
+        type: string
+
+permissions:
+  actions: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Wait for branch CI
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_BRANCH: ${{ inputs.branch }}
+          CI_SHA: ${{ inputs.sha }}
+        run: |
+          required=(CI_commits.yml CI_lint.yml CI_pytest_unitarios.yml)
+          case "$CI_BRANCH" in
+            main) required+=(CI_pytest.yml CI_move_to_done.yml) ;;
+            trunk) required+=(CI_move_to_preproduction.yml) ;;
+            *) echo "::error::Select main or trunk as the release target."; exit 1 ;;
+          esac
+
+          while true; do
+            runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
+              -f head_sha="$CI_SHA" -f branch="$CI_BRANCH" -f event=push -F per_page=100)
+            pending=false
+            for workflow in "${required[@]}"; do
+              result=$(jq -r --arg path ".github/workflows/$workflow" '
+                [.workflow_runs[] | select(.path == $path)] | max_by(.id)
+                | if .status == "completed" then .conclusion else "pending" end
+              ' <<< "$runs")
+              case "$result" in
+                success) ;;
+                pending) pending=true ;;
+                *) echo "::error::$workflow finished with $result."; exit 1 ;;
+              esac
+            done
+
+            if [[ "$pending" == false ]]; then
+              break
+            fi
+            sleep 15
+          done

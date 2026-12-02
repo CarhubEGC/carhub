@@ -12,44 +12,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  deploy:
+  check_ci:
     if: github.event.deleted == false
+    uses: ./.github/workflows/check_branch_ci.yml
+    with:
+      branch: ${{ github.ref_name }}
+      sha: ${{ github.sha }}
+
+  deploy:
+    needs: check_ci
+    permissions: {}
     runs-on: ubuntu-24.04
     steps:
-      - name: Wait for branch CI
-        timeout-minutes: 30
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          required=(CI_commits.yml CI_lint.yml CI_pytest_unitarios.yml)
-          if [[ "$GITHUB_REF_NAME" == main ]]; then
-            required+=(CI_pytest.yml CI_move_to_done.yml)
-          else
-            required+=(CI_move_to_preproduction.yml)
-          fi
-
-          while true; do
-            runs=$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs" \
-              -f head_sha="$GITHUB_SHA" -f branch="$GITHUB_REF_NAME" -f event=push -F per_page=100)
-            pending=false
-            for workflow in "${required[@]}"; do
-              result=$(jq -r --arg path ".github/workflows/$workflow" '
-                [.workflow_runs[] | select(.path == $path)] | max_by(.id)
-                | if .status == "completed" then .conclusion else "pending" end
-              ' <<< "$runs")
-              case "$result" in
-                success) ;;
-                pending) pending=true ;;
-                *) echo "::error::$workflow finished with $result."; exit 1 ;;
-              esac
-            done
-
-            if [[ "$pending" == false ]]; then
-              break
-            fi
-            sleep 15
-          done
-
       - name: Trigger Render deployment
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets[github.ref_name == 'trunk' && 'RENDER_PREPRODUCTION_DEPLOY_HOOK_URL' || 'RENDER_PRODUCTION_DEPLOY_HOOK_URL'] }}
