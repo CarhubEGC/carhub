@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import PublicationType
+from app.features.dataset.models import DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
@@ -94,7 +94,7 @@ def test_unsynchronized_dataset_page_renders_for_its_owner(test_client):
     assert "Data Management Plan" in body
 
 
-def test_editing_dataset_metadata_increments_and_displays_minor_version(test_client):
+def test_editing_dataset_metadata_records_and_displays_history(test_client):
     user_id = _signup(test_client)
     with test_client.application.app_context():
         dataset_id = _make_dataset(user_id, title="Versioned dataset").id
@@ -113,6 +113,37 @@ def test_editing_dataset_metadata_increments_and_displays_minor_version(test_cli
 
         assert response.status_code == 200
         assert b'id="dataset_version">' + version.encode() + b"</span>" in response.data
+
+    response = test_client.post(
+        f"/dataset/{dataset_id}/edit",
+        data={
+            "title": "Updated again",
+            "desc": "Description for Updated again",
+            "tags": "tag1,tag2",
+            "authors-0-name": "Dataset author",
+        },
+        follow_redirects=True,
+    )
+    assert response.status_code == 200
+    history = response.get_data(as_text=True).split('id="dataset_revision_history"', 1)[1]
+    assert history.index("v1.2") < history.index("v1.1")
+    assert "Olivia Owner" in history
+    assert "Versioned dataset" in history
+
+    with test_client.application.app_context():
+        revisions = DataSetRevision.query.filter_by(dataset_id=dataset_id).order_by(DataSetRevision.id).all()
+        assert [revision.version for revision in revisions] == ["v1.1", "v1.2"]
+        first, second = revisions
+        assert first.editor_id == second.editor_id == user_id
+        assert first.created_at <= second.created_at
+        assert first.changes["authors"]["after"][0]["name"] == "Dataset author"
+        assert second.changes == {
+            "title": {"before": "Updated dataset", "after": "Updated again"},
+            "description": {
+                "before": "Description for Updated dataset",
+                "after": "Description for Updated again",
+            },
+        }
 
 
 def test_unsynchronized_dataset_page_404s_once_the_dataset_has_a_doi(test_client):

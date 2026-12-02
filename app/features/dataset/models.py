@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 from flask import request
@@ -79,6 +79,7 @@ class DataSet(db.Model):
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
     feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
+    revisions = db.relationship("DataSetRevision", order_by="DataSetRevision.id.desc()", cascade="all, delete")
 
     def name(self):
         return self.ds_meta_data.title
@@ -140,6 +141,19 @@ class DataSet(db.Model):
 
     def __repr__(self):
         return f"DataSet<{self.id}>"
+
+
+class DataSetRevision(db.Model):
+    __table_args__ = (db.UniqueConstraint("dataset_id", "version", name="uq_dataset_revision_version"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id", ondelete="CASCADE"), nullable=False)
+    editor_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
+    created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
+    version = db.Column(db.String(32), nullable=False)
+    changes = db.Column(db.JSON, nullable=False)
+
+    editor = db.relationship("User")
 
 
 class DSDownloadRecord(db.Model):

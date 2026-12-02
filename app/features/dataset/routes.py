@@ -84,7 +84,7 @@ def edit_dataset(dataset_id):
                     logger.exception("Could not update dataset metadata on Zenodo: %s", exc)
                     sync_error = str(exc)
 
-            dataset_service.update_metadata(dataset, form)
+            dataset_service.update_metadata(dataset, form, editor_id=current_user.id)
             if sync_error:
                 flash(f"Saved locally, but could not update the existing Zenodo record: {sync_error}", "warning")
                 return render_template(
