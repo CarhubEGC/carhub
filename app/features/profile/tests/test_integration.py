@@ -170,3 +170,81 @@ def test_edit_post_with_invalid_orcid_rerenders_with_error(test_app, test_client
         profile = UserProfileRepository().get_by_column("user_id", 1)[0]
         assert profile.name == "Ada"
         assert profile.orcid is None
+
+
+def test_revoked_session_and_remember_cookie_cannot_access_protected_pages(test_app, test_client):
+    from app.features.auth.models import AuthenticationSession
+
+    signup(test_client, email="sessions@example.com")
+    other_client = test_app.test_client()
+    other_client.post(
+        "/login",
+        data={"email": "sessions@example.com", "password": "profilepass", "remember_me": "y"},
+        follow_redirects=False,
+    )
+
+    with other_client.session_transaction() as browser_session:
+        revoked_session_id = browser_session["_user_id"].split(":", 1)[1]
+    with test_app.app_context():
+        assert AuthenticationSession.query.count() == 2
+
+    remember_cookie = other_client.get_cookie("remember_token")
+    assert remember_cookie is not None
+    close_response = test_client.post(f"/profile/sessions/{revoked_session_id}/close")
+    assert close_response.status_code in (302, 303)
+
+    assert other_client.get("/profile/summary", follow_redirects=False).status_code in (302, 303)
+
+    remember_only_client = test_app.test_client()
+    remember_only_client.set_cookie("remember_token", remember_cookie.value)
+    response = remember_only_client.get("/profile/summary", follow_redirects=False)
+    assert response.status_code in (302, 303)
+    assert "/login" in response.headers["Location"]
+
+
+def test_close_other_sessions_keeps_current_session(test_app, test_client):
+    from app.features.auth.models import AuthenticationSession
+
+    signup(test_client, email="close-others@example.com")
+    other_client = test_app.test_client()
+    other_client.post(
+        "/login",
+        data={"email": "close-others@example.com", "password": "profilepass"},
+        follow_redirects=False,
+    )
+
+    response = test_client.post("/profile/sessions/close-others")
+
+    assert response.status_code in (302, 303)
+    assert test_client.get("/profile/summary").status_code == 200
+    assert other_client.get("/profile/summary", follow_redirects=False).status_code in (302, 303)
+    with test_app.app_context():
+        assert AuthenticationSession.query.count() == 1
+
+
+def test_changing_password_closes_other_sessions(test_app, test_client):
+    from app.features.auth.models import AuthenticationSession
+
+    signup(test_client, email="password-sessions@example.com")
+    other_client = test_app.test_client()
+    other_client.post(
+        "/login",
+        data={"email": "password-sessions@example.com", "password": "profilepass"},
+        follow_redirects=False,
+    )
+
+    response = test_client.post(
+        "/profile/change-password",
+        data={
+            "current_password": "profilepass",
+            "new_password": "a-new-password",
+            "confirm_password": "a-new-password",
+        },
+        follow_redirects=False,
+    )
+
+    assert response.status_code in (302, 303)
+    assert test_client.get("/profile/summary").status_code == 200
+    assert other_client.get("/profile/summary", follow_redirects=False).status_code in (302, 303)
+    with test_app.app_context():
+        assert AuthenticationSession.query.count() == 1
