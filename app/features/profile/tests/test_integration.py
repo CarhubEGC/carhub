@@ -172,16 +172,24 @@ def test_edit_post_with_invalid_orcid_rerenders_with_error(test_app, test_client
         assert profile.orcid is None
 
 
-def test_revoked_session_and_remember_cookie_cannot_access_protected_pages(test_app, test_client):
+@pytest.fixture
+def independent_clients(test_app, test_client):
+    # Each request needs its own Flask context when switching between clients.
+    test_client.preserve_context = False
+    return test_client, test_app.test_client()
+
+
+def test_revoked_session_and_remember_cookie_cannot_access_protected_pages(test_app, independent_clients):
     from app.features.auth.models import AuthenticationSession
 
+    test_client, other_client = independent_clients
     signup(test_client, email="sessions@example.com")
-    other_client = test_app.test_client()
-    other_client.post(
+    login_response = other_client.post(
         "/login",
         data={"email": "sessions@example.com", "password": "profilepass", "remember_me": "y"},
         follow_redirects=False,
     )
+    assert login_response.status_code in (302, 303)
 
     with other_client.session_transaction() as browser_session:
         revoked_session_id = browser_session["_user_id"].split(":", 1)[1]
@@ -202,16 +210,19 @@ def test_revoked_session_and_remember_cookie_cannot_access_protected_pages(test_
     assert "/login" in response.headers["Location"]
 
 
-def test_close_other_sessions_keeps_current_session(test_app, test_client):
+def test_close_other_sessions_keeps_current_session(test_app, independent_clients):
     from app.features.auth.models import AuthenticationSession
 
+    test_client, other_client = independent_clients
     signup(test_client, email="close-others@example.com")
-    other_client = test_app.test_client()
-    other_client.post(
+    login_response = other_client.post(
         "/login",
         data={"email": "close-others@example.com", "password": "profilepass"},
         follow_redirects=False,
     )
+    assert login_response.status_code in (302, 303)
+    with test_app.app_context():
+        assert AuthenticationSession.query.count() == 2
 
     response = test_client.post("/profile/sessions/close-others")
 
@@ -222,16 +233,19 @@ def test_close_other_sessions_keeps_current_session(test_app, test_client):
         assert AuthenticationSession.query.count() == 1
 
 
-def test_changing_password_closes_other_sessions(test_app, test_client):
+def test_changing_password_closes_other_sessions(test_app, independent_clients):
     from app.features.auth.models import AuthenticationSession
 
+    test_client, other_client = independent_clients
     signup(test_client, email="password-sessions@example.com")
-    other_client = test_app.test_client()
-    other_client.post(
+    login_response = other_client.post(
         "/login",
         data={"email": "password-sessions@example.com", "password": "profilepass"},
         follow_redirects=False,
     )
+    assert login_response.status_code in (302, 303)
+    with test_app.app_context():
+        assert AuthenticationSession.query.count() == 2
 
     response = test_client.post(
         "/profile/change-password",
