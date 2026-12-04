@@ -1,9 +1,11 @@
 from io import BytesIO
-from unittest.mock import create_autospec
+from types import SimpleNamespace
+from unittest.mock import MagicMock, Mock, create_autospec
 
 import pytest
 from flask import Flask
-from sqlalchemy import JSON, Column, Integer, MetaData, Table, create_engine, inspect
+from werkzeug.datastructures import FileStorage
+from werkzeug.exceptions import Conflict
 
 from fakenodo import database
 from fakenodo.app import create_app
@@ -11,131 +13,230 @@ from fakenodo.database import DepositionService
 from fakenodo.routes import create_depositions_blueprint
 
 DEPOSITIONS = "/api/deposit/depositions"
+pytestmark = pytest.mark.unit
 
 
-def test_deposition_lifecycle_uses_real_storage(monkeypatch):
-    monkeypatch.delenv("FAKENODO_DB_HOST", raising=False)
-    client = create_app().test_client()
-    original = f"{DEPOSITIONS}/1"
-    assert client.get(DEPOSITIONS).json == []
-    assert client.post(DEPOSITIONS, json={"metadata": {"title": "Dataset"}}).status_code == 201
-    assert client.post(f"{original}/actions/newversion").status_code == 409
-    assert client.post(f"{original}/files", data={"file": (BytesIO(b"original"), "model.uvl")}).status_code == 201
-
-    published = client.post(f"{original}/actions/publish")
-    assert published.status_code == 202
-    updated = client.put(original, json={"metadata": {"title": "Edited"}})
-    assert updated.status_code == 200
-    assert updated.json["doi"] == published.json["doi"]
-    assert client.delete(original).status_code == 409
-    assert client.post(f"{original}/files", data={"file": (BytesIO(b"changed"), "model.uvl")}).status_code == 409
-
-    action = f"{original}/actions/newversion"
-    version = client.post(action)
-    assert version.status_code == 201
-    draft = version.json["links"]["latest_draft"]
-    assert client.post(action).json["links"]["latest_draft"] == draft
-    assert client.get(draft).json["metadata"] == {"title": "Edited"}
-    assert client.post(f"{draft}/files", data={"file": (BytesIO(b"original"), "model.uvl")}).status_code == 201
-    assert client.post(f"{draft}/actions/publish").status_code == 409
-
-    assert client.post(f"{draft}/files", data={"file": (BytesIO(b"changed"), "model.uvl")}).status_code == 201
-    new_publication = client.post(f"{draft}/actions/publish")
-    assert new_publication.status_code == 202
-    assert new_publication.json["doi"] != published.json["doi"]
-    assert new_publication.json["conceptdoi"] == published.json["conceptdoi"]
-    assert client.post(f"{draft}/actions/publish").json == new_publication.json
-    assert client.post(action).status_code == 409
-    assert client.get(original).json == updated.json
-    assert client.get(DEPOSITIONS).json == [updated.json, new_publication.json]
-
-    disposable = client.post(f"{draft}/actions/newversion").json["links"]["latest_draft"]
-    assert client.delete(disposable).status_code == 204
-    assert client.get(disposable).status_code == 404
+@pytest.fixture
+def deposition_store():
+    engine = MagicMock()
+    connection = engine.begin.return_value.__enter__.return_value
+    engine.connect.return_value.__enter__.return_value = connection
+    return DepositionService(engine), connection
 
 
-def test_app_uses_configured_database_to_create_and_read_deposition(monkeypatch):
-    monkeypatch.setenv("FAKENODO_DB_HOST", "mariadb.example.test")
-    monkeypatch.setenv("FAKENODO_DB_PORT", "61000")
-    monkeypatch.setenv("FAKENODO_DB_NAME", "fakenodo")
-    monkeypatch.setenv("FAKENODO_DB_USER", "fakenodo")
-    monkeypatch.setenv("FAKENODO_DB_PASSWORD", "contraseña-de-prueba")
-    engine = create_engine("sqlite://")
-    database.deposits.create(engine)
+def test_store_creation_returns_inserted_identity(deposition_store):
+    store, connection = deposition_store
+    connection.execute.return_value.inserted_primary_key = (42,)
 
-    def use_test_engine(url, **kwargs):
-        assert url.drivername == "mariadb+pymysql"
-        assert (url.host, url.port, url.database) == ("mariadb.example.test", 61000, "fakenodo")
-        assert url.username == "fakenodo"
-        assert kwargs["connect_args"]["password"] == "contraseña-de-prueba".encode("utf-8")
-        return engine
-
-    monkeypatch.setattr(database, "create_engine", use_test_engine)
-    try:
-        created = create_app().test_client().post(DEPOSITIONS, json={"metadata": {"title": "Dataset"}})
-        assert created.status_code == 201
-        assert created.json == {"id": 1, "conceptrecid": "1", "metadata": {"title": "Dataset"}}
-
-        client = create_app().test_client()
-        read = client.get(f"{DEPOSITIONS}/1")
-        assert read.status_code == 200
-        assert read.json == created.json
-        assert client.get(f"{DEPOSITIONS}/2").status_code == 404
-    finally:
-        engine.dispose()
+    assert store.create({"title": "Models"}) == {"id": 42, "conceptrecid": "42", "metadata": {"title": "Models"}}
+    assert connection.execute.call_args.args[0].compile().params == {
+        "metadata": {"title": "Models"},
+        "published": False,
+        "files": {},
+    }
 
 
-@pytest.mark.parametrize("legacy_schema", [False, True])
-def test_init_db_handles_empty_and_legacy_databases(monkeypatch, tmp_path, legacy_schema):
-    engine = create_engine(f"sqlite:///{(tmp_path / 'fakenodo.db').as_posix()}")
-    if legacy_schema:
-        Table(
-            "deposits",
-            MetaData(),
-            Column("id", Integer, primary_key=True),
-            Column("metadata", JSON, nullable=False),
-        ).create(engine)
-    monkeypatch.setattr(DepositionService, "from_environment", lambda: DepositionService(engine))
-    runner = create_app().test_cli_runner()
-
-    try:
-        result = runner.invoke(args=["init-db"])
-        columns = {column["name"] for column in inspect(engine).get_columns("deposits")}
-        if legacy_schema:
-            assert result.exit_code == 1
-            assert "needs a migration" in result.output
-            assert columns == {"id", "metadata"}
-        else:
-            assert result.exit_code == 0, result.output
-            assert columns == set(database.deposits.c.keys())
-            assert runner.invoke(args=["init-db"]).exit_code == 0
-    finally:
-        engine.dispose()
+def deposition_row(**attributes):
+    return SimpleNamespace(
+        **{
+            "id": 42,
+            "concept_id": None,
+            "metadata": {"title": "Old"},
+            "published": False,
+            "previous_id": None,
+            "files": {},
+            **attributes,
+        }
+    )
 
 
-def test_recreating_a_deleted_version_draft_preserves_the_original(monkeypatch):
-    monkeypatch.delenv("FAKENODO_DB_HOST", raising=False)
-    client = create_app().test_client()
-    created = client.post(DEPOSITIONS, json={"metadata": {}})
-    assert created.status_code == 201
-    original = f"{DEPOSITIONS}/{created.json['id']}"
-    published = client.post(f"{original}/actions/publish")
-    assert published.status_code == 202
-    action = f"{original}/actions/newversion"
+def test_get_and_list_serialize_rows(deposition_store):
+    store, connection = deposition_store
+    row = deposition_row(published=True, concept_id=17)
+    connection.execute.return_value.one_or_none.return_value = row
+    connection.execute.return_value.__iter__.return_value = iter([row])
+    expected = {
+        "id": 42,
+        "conceptrecid": "17",
+        "metadata": row.metadata,
+        "doi": "10.5072/fakenodo.42",
+        "conceptdoi": "10.5072/fakenodo.concept.17",
+    }
 
-    first_version = client.post(action)
-    assert first_version.status_code == 201
-    first_draft = first_version.json["links"]["latest_draft"]
-    assert client.delete(first_draft).status_code == 204
-    assert client.delete(first_draft).status_code == 404
+    assert store.get(42) == expected
+    assert store.list_all() == [expected]
+    connection.execute.return_value.one_or_none.return_value = None
+    assert store.get(99) is None
 
-    second_version = client.post(action)
-    assert second_version.status_code == 201
-    second_draft = second_version.json["links"]["latest_draft"]
-    assert second_draft != first_draft
-    assert client.get(first_draft).status_code == 404
-    assert client.get(second_draft).json["conceptrecid"] == published.json["conceptrecid"]
-    assert client.get(original).json == published.json
+
+@pytest.mark.parametrize(
+    "method,args,expected",
+    [
+        ("update_metadata", ({},), None),
+        ("upload_file", ("model.uvl",), None),
+        ("publish", (), None),
+        ("new_version", (), None),
+        ("delete", (), False),
+    ],
+)
+def test_store_missing_deposition_never_writes(deposition_store, method, args, expected):
+    store, connection = deposition_store
+    connection.execute.return_value.one_or_none.return_value = None
+    if method == "upload_file":
+        args = (*args, FileStorage(stream=BytesIO(b"features")))
+
+    assert getattr(store, method)(99, *args) is expected
+    connection.execute.assert_called_once()
+    assert connection.execute.call_args.args[0].is_select
+
+
+def test_metadata_edit_preserves_published_doi(deposition_store):
+    store, connection = deposition_store
+    connection.execute.return_value.one_or_none.return_value = deposition_row(published=True)
+
+    result = store.update_metadata(42, {"title": "Edited"})
+
+    assert result["doi"] == "10.5072/fakenodo.42"
+    assert result["metadata"] == {"title": "Edited"}
+    assert connection.execute.call_args.args[0].is_update
+
+
+@pytest.mark.parametrize("published", [False, True])
+def test_upload_and_delete_only_modify_drafts(deposition_store, published):
+    store, connection = deposition_store
+    connection.execute.return_value.one_or_none.return_value = deposition_row(published=published)
+    file = FileStorage(stream=BytesIO(b"abc"))
+
+    if published:
+        with pytest.raises(Conflict, match="change files"):
+            store.upload_file(42, "model.uvl", file)
+        with pytest.raises(Conflict, match="cannot be deleted"):
+            store.delete(42)
+        assert all(entry.args[0].is_select for entry in connection.execute.call_args_list)
+    else:
+        entry = store.upload_file(42, "model.uvl", file)
+        assert entry == {
+            "filename": "model.uvl",
+            "filesize": 3,
+            "checksum": "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        }
+        assert connection.execute.call_args.args[0].compile().params["files"] == {"model.uvl": entry}
+        assert store.delete(42) is True
+        assert connection.execute.call_args.args[0].is_delete
+
+
+@pytest.mark.parametrize("state", ["draft", "published", "unchanged-version", "changed-version"])
+def test_publish_assigns_doi_only_when_version_can_be_published(deposition_store, state):
+    store, connection = deposition_store
+    version = state.endswith("version")
+    row = deposition_row(published=state == "published", previous_id=17 if version else None, files={"model": "new"})
+    previous = deposition_row(id=17, files={"model": "new" if state == "unchanged-version" else "old"})
+    published = deposition_row(published=True)
+    initial = Mock()
+    initial.one_or_none.return_value = row
+    if version:
+        connection.execute.side_effect = [
+            initial,
+            Mock(**{"one.return_value": previous}),
+            Mock(),
+            Mock(**{"one.return_value": published}),
+        ]
+    else:
+        connection.execute.side_effect = [initial, Mock(), Mock(**{"one.return_value": published})]
+
+    if state == "unchanged-version":
+        with pytest.raises(Conflict, match="Change or add files"):
+            store.publish(42)
+    else:
+        assert store.publish(42)["doi"] == "10.5072/fakenodo.42"
+    updates = [entry for entry in connection.execute.call_args_list if entry.args[0].is_update]
+    assert len(updates) == int(state in ("draft", "changed-version"))
+
+
+@pytest.mark.parametrize("state", ["original-draft", "new-draft", "existing-draft", "published-successor"])
+def test_new_version_reuses_draft_or_requires_latest_publication(deposition_store, state):
+    store, connection = deposition_store
+    row = deposition_row(published=state != "original-draft", concept_id=17, files={"model": "original"})
+    successor = None if state == "new-draft" else deposition_row(id=43, published=state == "published-successor")
+    connection.execute.side_effect = [
+        Mock(**{"one_or_none.return_value": row}),
+        Mock(**{"one_or_none.return_value": successor}),
+        Mock(inserted_primary_key=(43,)),
+    ]
+
+    if state in ("original-draft", "published-successor"):
+        message = "Publish the deposition" if state == "original-draft" else "latest published deposition"
+        with pytest.raises(Conflict, match=message):
+            store.new_version(42)
+    else:
+        original, draft_id = store.new_version(42)
+        assert (original["conceptrecid"], draft_id) == ("17", 43)
+    inserts = [entry.args[0] for entry in connection.execute.call_args_list if entry.args[0].is_insert]
+    if state == "new-draft":
+        assert inserts[0].compile().params == {
+            "metadata": row.metadata,
+            "concept_id": 17,
+            "previous_id": 42,
+            "published": False,
+            "files": row.files,
+        }
+    else:
+        assert inserts == []
+
+
+@pytest.mark.parametrize("remote", [False, True])
+def test_store_configures_engine_without_connecting(monkeypatch, remote):
+    create_engine = Mock()
+    create_table = Mock()
+    monkeypatch.setattr(database, "create_engine", create_engine)
+    monkeypatch.setattr(database.deposits, "create", create_table)
+    if remote:
+        for key, value in {
+            "HOST": "example.test",
+            "PORT": "61000",
+            "NAME": "fakenodo",
+            "USER": "fakenodo",
+            "PASSWORD": "contraseña",
+        }.items():
+            monkeypatch.setenv(f"FAKENODO_DB_{key}", value)
+    else:
+        monkeypatch.delenv("FAKENODO_DB_HOST", raising=False)
+
+    assert DepositionService.from_environment().engine is create_engine.return_value
+    url = create_engine.call_args.args[0]
+    if remote:
+        assert (url.drivername, url.host, url.port, url.database) == (
+            "mariadb+pymysql",
+            "example.test",
+            61000,
+            "fakenodo",
+        )
+        assert create_engine.call_args.kwargs["connect_args"]["password"] == "contraseña".encode("utf-8")
+        create_table.assert_not_called()
+    else:
+        assert url == "sqlite://"
+        create_table.assert_called_once_with(create_engine.return_value)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_init_db_checks_schema_without_connecting(monkeypatch, legacy):
+    import importlib
+
+    app_module = importlib.import_module("fakenodo.app")
+    store = Mock()
+    monkeypatch.setattr(DepositionService, "from_environment", lambda: store)
+    register = Mock()
+    monkeypatch.setattr(database.deposits, "create", register)
+    columns = ["id", "metadata"] if legacy else list(database.deposits.c.keys())
+    inspector = Mock(**{"get_columns.return_value": [{"name": name} for name in columns]})
+    monkeypatch.setattr(app_module, "inspect", Mock(return_value=inspector))
+
+    result = create_app().test_cli_runner().invoke(args=["init-db"])
+
+    register.assert_called_once_with(store.engine, checkfirst=True)
+    assert result.exit_code == int(legacy)
+    if legacy:
+        assert "needs a migration" in result.output
 
 
 @pytest.fixture
@@ -182,6 +283,17 @@ def test_delete_deposition(fakenodo):
     assert response.status_code == 204
     assert response.data == b""
     store.delete.assert_called_once_with(1)
+
+
+def test_delete_published_deposition_returns_conflict(fakenodo):
+    client, store = fakenodo
+    store.delete.side_effect = Conflict("Published depositions cannot be deleted")
+
+    response = client.delete(f"{DEPOSITIONS}/42")
+
+    assert response.status_code == 409
+    assert response.json == {"message": "Published depositions cannot be deleted"}
+    store.delete.assert_called_once_with(42)
 
 
 def test_upload_requires_multipart_file(fakenodo):
