@@ -6,12 +6,18 @@ file endpoints) as well as the ``/api/v1/datasets`` REST resource.
 
 import io
 from datetime import datetime, timezone
+from hashlib import sha256
+from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
+from flask import Flask
 
+from fakenodo.database import DepositionService, deposits
+from fakenodo.routes import create_depositions_blueprint
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import DataSetRevision, PublicationType
+from app.features.dataset.models import DataSet, DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
@@ -167,6 +173,110 @@ def test_editing_dataset_metadata_records_and_displays_history(test_client, monk
                 "after": "Description for Updated again",
             },
         }
+
+
+def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(test_client, monkeypatch):
+    monkeypatch.delenv("FAKENODO_DB_HOST", raising=False)
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo/api/deposit/depositions")
+
+    fakenodo_store = DepositionService()
+    fakenodo_app = Flask("fakenodo_test")
+    fakenodo_app.register_blueprint(create_depositions_blueprint(fakenodo_store))
+    fakenodo_client = fakenodo_app.test_client()
+
+    created = fakenodo_client.post(
+        "/api/deposit/depositions",
+        json={"metadata": {"title": "Published dataset"}},
+    )
+    assert created.status_code == 201
+    deposition_id = created.json["id"]
+    uploaded = fakenodo_client.post(
+        f"/api/deposit/depositions/{deposition_id}/files",
+        data={"file": (io.BytesIO(b"model contents"), "model.uvl")},
+    )
+    assert uploaded.status_code == 201
+    published = fakenodo_client.post(f"/api/deposit/depositions/{deposition_id}/actions/publish")
+    assert published.status_code == 202
+    record_url = f"/api/deposit/depositions/{deposition_id}"
+    before_record = fakenodo_client.get(record_url).json
+    api_calls = []
+
+    def fake_request(method, url, **kwargs):
+        path = urlsplit(url).path
+        api_calls.append((method, path))
+        response = fakenodo_client.open(path, method=method, json=kwargs.get("json"))
+        return SimpleNamespace(status_code=response.status_code, json=response.get_json)
+
+    monkeypatch.setattr(
+        "app.features.dataset.services.requests.post",
+        lambda url, **kwargs: fake_request("POST", url, **kwargs),
+    )
+    monkeypatch.setattr(
+        "app.features.dataset.services.requests.put",
+        lambda url, **kwargs: fake_request("PUT", url, **kwargs),
+    )
+
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        dataset = _make_dataset(user_id, title="Published dataset", doi=published.json["doi"])
+        dataset.ds_meta_data.deposition_id = deposition_id
+        hubfile = _attach_file(dataset)
+        DataSetRepository().session.commit()
+        dataset_id = dataset.id
+        original_file_ids = [file.id for file in dataset.files()]
+
+    response = test_client.post(
+        f"/dataset/{dataset_id}/edit",
+        data={
+            "title": "Edited published dataset",
+            "desc": "Updated description",
+            "tags": "new-tag",
+            "authors-0-name": "Dataset author",
+        },
+        follow_redirects=True,
+    )
+
+    after_record = fakenodo_client.get(record_url).json
+    with fakenodo_store.engine.connect() as connection:
+        remote_files = connection.execute(deposits.select().where(deposits.c.id == deposition_id)).one().files
+    with test_client.application.app_context():
+        dataset = DataSet.query.filter_by(id=dataset_id).one()
+        revisions = DataSetRevision.query.filter_by(dataset_id=dataset_id).all()
+        assert dataset.ds_meta_data.dataset_doi == before_record["doi"]
+        assert dataset.ds_meta_data.version == "v1.1"
+        assert [file.id for file in dataset.files()] == original_file_ids == [hubfile.id]
+        assert len(revisions) == 1
+        assert revisions[0].editor_id == user_id
+        assert revisions[0].version == "v1.1"
+        assert revisions[0].changes == {
+            "title": {"before": "Published dataset", "after": "Edited published dataset"},
+            "description": {"before": "Description for Published dataset", "after": "Updated description"},
+            "tags": {"before": "tag1,tag2", "after": "new-tag"},
+            "authors": {
+                "before": [],
+                "after": [{"name": "Dataset author", "affiliation": None, "orcid": None}],
+            },
+        }
+
+    assert response.status_code == 200
+    assert response.request.path == f"/doi/{published.json['doi']}/"
+    assert b'id="dataset_version">v1.1</span>' in response.data
+    assert after_record["doi"] == before_record["doi"] == published.json["doi"]
+    assert after_record["metadata"]["title"] == "Edited published dataset"
+    assert after_record["metadata"]["description"] == "Updated description"
+    assert after_record["metadata"]["creators"] == [{"name": "Dataset author"}]
+    assert after_record["metadata"]["keywords"] == ["new-tag", "uvlhub"]
+    assert api_calls == [
+        ("POST", f"{record_url}/actions/edit"),
+        ("PUT", record_url),
+    ]
+    assert remote_files == {
+        "model.uvl": {
+            "filename": "model.uvl",
+            "checksum": f"sha256:{sha256(b'model contents').hexdigest()}",
+            "filesize": 14,
+        }
+    }
 
 
 @pytest.mark.parametrize("signed_in", [False, True], ids=["anonymous", "non-owner"])
