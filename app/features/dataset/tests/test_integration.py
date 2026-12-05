@@ -14,13 +14,13 @@ import pytest
 from bs4 import BeautifulSoup
 from flask import Flask
 
-from fakenodo.database import DepositionService, deposits
-from fakenodo.routes import create_depositions_blueprint
 from app.features.auth.repositories import UserRepository
 from app.features.dataset.models import DataSet, DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
+from fakenodo.database import DepositionService, deposits
+from fakenodo.routes import create_depositions_blueprint
 
 pytestmark = pytest.mark.integration
 
