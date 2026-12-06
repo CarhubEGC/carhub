@@ -715,11 +715,10 @@ def test_dataset_service_preserves_repository_inputs(method, repository, operati
     expected.assert_called_once_with(*args, **kwargs)
 
 
-@pytest.mark.parametrize("authenticated,exists", [(False, False), (True, False), (True, True)])
-def test_record_dataset_download_uses_user_and_cookie_for_deduplication(monkeypatch, authenticated, exists):
+@pytest.mark.parametrize("authenticated", [False, True])
+def test_record_dataset_download_records_every_request(monkeypatch, authenticated):
     service = dataset_services.DSDownloadRecordService()
     service.repository = Mock()
-    service.repository.find_by_user_dataset_cookie.return_value = object() if exists else None
     create = Mock()
     monkeypatch.setattr(service, "create", create)
     user = SimpleNamespace(id=7, is_authenticated=authenticated)
@@ -727,14 +726,11 @@ def test_record_dataset_download_uses_user_and_cookie_for_deduplication(monkeypa
 
     service.record_download(user, 42, "cookie")
 
-    service.repository.find_by_user_dataset_cookie.assert_called_once_with(user_id, 42, "cookie")
-    if exists:
-        create.assert_not_called()
-    else:
-        create.assert_called_once()
-        record = create.call_args.kwargs
-        assert (record["user_id"], record["dataset_id"], record["download_cookie"]) == (user_id, 42, "cookie")
-        assert record["download_date"].tzinfo == timezone.utc
+    service.repository.find_by_user_dataset_cookie.assert_not_called()
+    create.assert_called_once()
+    record = create.call_args.kwargs
+    assert (record["user_id"], record["dataset_id"], record["download_cookie"]) == (user_id, 42, "cookie")
+    assert record["download_date"].tzinfo == timezone.utc
 
 
 @pytest.mark.parametrize("cookie,exists", [(None, False), ("existing", True)])

@@ -109,7 +109,7 @@ def test_doi_mapping_service_unwraps_the_new_doi(test_app, clean_database):
         assert service.get_new_doi("10.1234/unknown") is None
 
 
-def test_record_download_is_recorded_once_per_cookie(test_app, clean_database):
+def test_record_download_records_every_request_even_for_the_same_cookie(test_app, clean_database):
     with test_app.app_context():
         owner = _make_user("owner@example.com")
         dataset = _make_dataset(owner, title="Downloadable")
@@ -117,10 +117,10 @@ def test_record_download_is_recorded_once_per_cookie(test_app, clean_database):
         service = DSDownloadRecordService()
         service.record_download(owner, dataset.id, "cookie-a")
         service.record_download(owner, dataset.id, "cookie-a")
-        assert service.count() == 1
+        assert service.count() == 2
 
         service.record_download(owner, dataset.id, "cookie-b")
-        assert service.count() == 2
+        assert service.count() == 3
 
 
 def test_create_cookie_registers_a_single_view_per_cookie(test_app, clean_database):

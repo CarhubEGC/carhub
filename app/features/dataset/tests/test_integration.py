@@ -436,6 +436,42 @@ def test_api_lists_every_dataset_with_its_files(test_client):
     assert "created" in published
 
 
+def test_dataset_download_counter_counts_every_request_and_is_exposed(test_client, monkeypatch, tmp_path):
+    user_id = _signup(test_client)
+    doi = "10.1234/statistics"
+    with test_client.application.app_context():
+        dataset_id = _make_dataset(user_id, title="Counted dataset", doi=doi).id
+
+    archive_name = f"dataset_{dataset_id}.zip"
+    (tmp_path / archive_name).write_bytes(b"archive")
+    monkeypatch.setattr(
+        "app.features.dataset.routes.dataset_service.build_download_archive",
+        lambda _dataset: (str(tmp_path), archive_name),
+    )
+
+    page = test_client.get(f"/doi/{doi}/")
+    assert page.status_code == 200
+    assert b'<span id="dataset_download_count">0</span> downloads' in page.data
+    assert b'<span id="dataset_view_count">1</span> unique views' in page.data
+
+    first_download = test_client.get(f"/dataset/download/{dataset_id}")
+    assert first_download.status_code == 200
+    assert test_client.get(f"/dataset/download/{dataset_id}").status_code == 200
+
+    page_after_downloads = test_client.get(f"/doi/{doi}/")
+    assert b'<span id="dataset_download_count">2</span> downloads' in page_after_downloads.data
+
+    api_items = test_client.get("/api/v1/datasets/").get_json()["items"]
+    api_dataset = next(item for item in api_items if item["dataset_id"] == dataset_id)
+    assert api_dataset["downloads"] == 2
+    assert api_dataset["views"] == 1
+
+    explore_results = test_client.post("/explore", json={}).get_json()
+    explore_dataset = next(item for item in explore_results if item["id"] == dataset_id)
+    assert explore_dataset["downloads"] == 2
+    assert explore_dataset["views"] == 1
+
+
 def test_api_returns_a_single_dataset_or_404(test_client):
     user_id = _signup(test_client)
     with test_client.application.app_context():

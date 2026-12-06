@@ -86,6 +86,9 @@ function send_query() {
                                         </div>
                                     </div>
                                     <p class="text-secondary">${formatDate(dataset.created_at)}</p>
+                                    <p class="text-secondary">
+                                        ${dataset.downloads} downloads · ${dataset.views} unique views
+                                    </p>
 
                                     <div class="row mb-2">
 

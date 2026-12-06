@@ -48,6 +48,10 @@
                     </div>
                 </div>
                 <p class="text-secondary">{{ dataset.created_at.strftime('%B %d, %Y at %I:%M %p') }}</p>
+                <p class="text-secondary mb-3">
+                    <span id="dataset_download_count">{{ dataset.get_download_count() }}</span> downloads
+                    · <span id="dataset_view_count">{{ dataset.get_view_count() }}</span> unique views
+                </p>
 
                 {% if dataset.revisions %}
                 <details class="mb-4">

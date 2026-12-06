@@ -104,6 +104,14 @@ class DataSet(db.Model):
     def get_files_count(self):
         return sum(len(fm.files) for fm in self.feature_models)
 
+    def get_download_count(self):
+        """Return the number of recorded download requests for this dataset."""
+        return DSDownloadRecord.query.filter_by(dataset_id=self.id).count()
+
+    def get_view_count(self):
+        """Return recorded views, deduplicated by dataset and user/cookie."""
+        return DSViewRecord.query.filter_by(dataset_id=self.id).count()
+
     def get_file_total_size(self):
         return sum(file.size for fm in self.feature_models for file in fm.files)
 
@@ -135,6 +143,8 @@ class DataSet(db.Model):
             "zenodo": self.get_zenodo_url(),
             "files": [file.to_dict() for fm in self.feature_models for file in fm.files],
             "files_count": self.get_files_count(),
+            "downloads": self.get_download_count(),
+            "views": self.get_view_count(),
             "total_size_in_bytes": self.get_file_total_size(),
             "total_size_in_human_format": self.get_file_total_size_for_human(),
         }
