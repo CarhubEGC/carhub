@@ -9,14 +9,28 @@ explore_service = ExploreService()
 
 @explore_bp.route("/explore", methods=["GET"])
 def index():
+    filters = {
+        "query": request.args.get("query", ""),
+        "publication_type": request.args.get("publication_type", "any"),
+        "sorting": request.args.get("sorting", "newest"),
+        "tags": request.args.getlist("tags"),
+        "author": request.args.get("author", ""),
+        "date_from": request.args.get("date_from", ""),
+        "date_to": request.args.get("date_to", ""),
+        "min_models": request.args.get("min_models", ""),
+        "max_models": request.args.get("max_models", ""),
+    }
     return render_template(
         "explore/index.html",
         form=ExploreForm(),
-        query=request.args.get("query", ""),
+        filters=filters,
     )
 
 
 @explore_bp.route("/explore", methods=["POST"])
 def search():
-    datasets = explore_service.filter(**(request.get_json(silent=True) or {}))
+    try:
+        datasets = explore_service.filter(**(request.get_json(silent=True) or {}))
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
     return jsonify([dataset.to_dict() for dataset in datasets])

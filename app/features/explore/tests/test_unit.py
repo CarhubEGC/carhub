@@ -3,6 +3,7 @@ from unittest.mock import Mock
 
 import pytest
 from sqlalchemy.orm import Query
+from werkzeug.datastructures import MultiDict
 
 from app.features.dataset.models import DataSet
 from app.features.explore import routes
@@ -45,12 +46,43 @@ def test_service_passes_filters_to_repository():
 def test_index_preserves_search_query_in_template(monkeypatch):
     render = Mock()
     form = Mock()
-    monkeypatch.setattr(routes, "request", SimpleNamespace(args={"query": "tree"}))
+    monkeypatch.setattr(
+        routes,
+        "request",
+        SimpleNamespace(
+            args=MultiDict(
+                [
+                    ("query", "tree"),
+                    ("publication_type", "any"),
+                    ("sorting", "newest"),
+                    ("author", ""),
+                    ("date_from", ""),
+                    ("date_to", ""),
+                    ("min_models", ""),
+                    ("max_models", ""),
+                ]
+            )
+        ),
+    )
     monkeypatch.setattr(routes, "render_template", render)
     monkeypatch.setattr(routes, "ExploreForm", lambda: form)
 
     assert routes.index() is render.return_value
-    render.assert_called_once_with("explore/index.html", form=form, query="tree")
+    render.assert_called_once_with(
+        "explore/index.html",
+        form=form,
+        filters={
+            "query": "tree",
+            "publication_type": "any",
+            "sorting": "newest",
+            "tags": [],
+            "author": "",
+            "date_from": "",
+            "date_to": "",
+            "min_models": "",
+            "max_models": "",
+        },
+    )
 
 
 @pytest.mark.parametrize("payload", [None, {"query": "tree", "sorting": "oldest"}])
