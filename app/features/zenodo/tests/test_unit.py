@@ -173,7 +173,7 @@ def test_upload_file_sends_the_uvl_content(zenodo_http, tmp_path, monkeypatch, s
     user = SimpleNamespace(id=7)
     monkeypatch.setattr(services, "current_user", user)
     dataset = SimpleNamespace(id=42)
-    feature_model = SimpleNamespace(fm_meta_data=SimpleNamespace(uvl_filename="model.uvl"))
+    feature_model = SimpleNamespace(fm_meta_data=SimpleNamespace(data_set_filename="model.uvl"))
 
     def post(url, *, params, data, files):
         assert url == f"{SANDBOX_URL}/42/files"

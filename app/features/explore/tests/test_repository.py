@@ -52,7 +52,7 @@ def _make_dataset(
     db.session.flush()
     if with_feature_model:
         fm_meta_data = FMMetaData(
-            uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
+            data_set_filename=f"{title.lower().replace(' ', '_')}.uvl",
             title=title,
             description=description,
             publication_type=publication_type,

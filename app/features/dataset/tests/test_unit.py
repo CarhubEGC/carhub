@@ -184,7 +184,7 @@ def test_save_temp_uvl_preserves_existing_uploads(tmp_path):
         (tmp_path / filename).write_bytes(b"existing")
     upload = FileStorage(stream=BytesIO(b"new"), filename="model.uvl")
 
-    result = DataSetService().save_temp_uvl(upload, user)
+    result = DataSetService().save_temp_file(upload, user)
 
     assert (result["status"], result["code"], result["filename"]) == ("ok", 200, "model (2).uvl")
     assert (tmp_path / "model (2).uvl").read_bytes() == b"new"
@@ -196,7 +196,7 @@ def test_save_temp_uvl_rejects_other_extensions(tmp_path):
     user = SimpleNamespace(temp_folder=Mock(return_value=str(tmp_path)))
     upload = FileStorage(stream=BytesIO(b"data"), filename="model.txt")
 
-    assert DataSetService().save_temp_uvl(upload, user)["code"] == 400
+    assert DataSetService().save_temp_file(upload, user)["code"] == 400
     user.temp_folder.assert_not_called()
 
 
@@ -204,7 +204,7 @@ def test_save_temp_uvl_reports_write_failure(tmp_path):
     user = SimpleNamespace(temp_folder=lambda: str(tmp_path))
     upload = SimpleNamespace(filename="model.uvl", save=Mock(side_effect=OSError("disk full")))
 
-    assert DataSetService().save_temp_uvl(upload, user) == {
+    assert DataSetService().save_temp_file(upload, user) == {
         "status": "error",
         "code": 500,
         "message": "disk full",
@@ -333,10 +333,10 @@ def test_feature_model_form_maps_filename_version_and_authors():
     app = Flask(__name__)
     author_data = {"name": "Ada", "affiliation": None, "orcid": None}
     with app.app_context():
-        form = FeatureModelForm(data={"uvl_filename": "model.uvl", "version": "1.2", "authors": [author_data]})
+        form = FeatureModelForm(data={"data_set_filename": "model.uvl", "version": "1.2", "authors": [author_data]})
 
     assert form.get_fmmetadata() == {
-        "uvl_filename": "model.uvl",
+        "data_set_filename": "model.uvl",
         "title": None,
         "description": None,
         "publication_type": None,
@@ -403,7 +403,7 @@ def test_move_feature_models_moves_only_dataset_files(monkeypatch, tmp_path):
     (temp / "model.uvl").write_bytes(b"features")
     (temp / "another.uvl").write_bytes(b"other")
     user = SimpleNamespace(id=7, temp_folder=lambda: str(temp))
-    model = SimpleNamespace(fm_meta_data=SimpleNamespace(uvl_filename="model.uvl"))
+    model = SimpleNamespace(fm_meta_data=SimpleNamespace(data_set_filename="model.uvl"))
     dataset = SimpleNamespace(id=42, feature_models=[model])
     monkeypatch.setenv("WORKING_DIR", str(tmp_path))
     monkeypatch.setattr(dataset_services.AuthenticationService, "get_authenticated_user", lambda self: user)
@@ -653,8 +653,8 @@ def test_create_from_form_persists_associations_or_rolls_back(tmp_path, monkeypa
         temp_folder=lambda: str(tmp_path),
     )
     extra_author = {"name": "Grace", "affiliation": None, "orcid": None}
-    feature_model = Mock(uvl_filename=SimpleNamespace(data="model.uvl"))
-    feature_model.get_fmmetadata.return_value = {"uvl_filename": "model.uvl"}
+    feature_model = Mock(data_set_filename=SimpleNamespace(data="model.uvl"))
+    feature_model.get_fmmetadata.return_value = {"data_set_filename": "model.uvl"}
     feature_model.get_authors.return_value = [extra_author]
     form = Mock(feature_models=[feature_model])
     form.get_dsmetadata.return_value = {"title": "Models"}

@@ -55,9 +55,9 @@ def _create_dataset(email, publication_type=PublicationType.NONE, tags=None, aut
     return dataset
 
 
-def _create_feature_model(dataset, uvl_filename):
+def _create_feature_model(dataset, data_set_filename):
     fm_meta_data = FMMetaData(
-        uvl_filename=uvl_filename,
+        data_set_filename=data_set_filename,
         title="Sample model",
         description="A sample feature model",
         publication_type=PublicationType.NONE,

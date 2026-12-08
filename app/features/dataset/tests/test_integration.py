@@ -55,7 +55,7 @@ def _make_dataset(user_id, title="Sample dataset", doi=None, tags="tag1,tag2"):
 
 def _attach_file(dataset, name="file1.uvl", size=2048):
     fm_meta = FMMetaDataRepository().create(
-        uvl_filename=name,
+        data_set_filename=name,
         title="Feature model",
         description="A feature model",
         publication_type=PublicationType.SOFTWARE_DOCUMENTATION,

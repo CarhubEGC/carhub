@@ -60,8 +60,8 @@ class DataSetService(BaseService):
         os.makedirs(dest_dir, exist_ok=True)
 
         for feature_model in dataset.feature_models:
-            uvl_filename = feature_model.fm_meta_data.uvl_filename
-            shutil.move(os.path.join(source_dir, uvl_filename), dest_dir)
+            data_set_filename = feature_model.fm_meta_data.data_set_filename
+            shutil.move(os.path.join(source_dir, data_set_filename), dest_dir)
 
     def get_synchronized(self, current_user_id: int) -> DataSet:
         return self.repository.get_synchronized(current_user_id)
@@ -106,7 +106,7 @@ class DataSetService(BaseService):
             dataset = self.create(commit=False, user_id=current_user.id, ds_meta_data_id=dsmetadata.id)
 
             for feature_model in form.feature_models:
-                uvl_filename = feature_model.uvl_filename.data
+                data_set_filename = feature_model.data_set_filename.data
                 fmmetadata = self.fmmetadata_repository.create(commit=False, **feature_model.get_fmmetadata())
                 for author_data in feature_model.get_authors():
                     author = self.author_repository.create(commit=False, fm_meta_data_id=fmmetadata.id, **author_data)
@@ -117,11 +117,11 @@ class DataSetService(BaseService):
                 )
 
                 # associated files in feature model
-                file_path = os.path.join(current_user.temp_folder(), uvl_filename)
+                file_path = os.path.join(current_user.temp_folder(), data_set_filename)
                 checksum, size = calculate_checksum_and_size(file_path)
 
                 file = self.hubfilerepository.create(
-                    commit=False, name=uvl_filename, checksum=checksum, size=size, feature_model_id=fm.id
+                    commit=False, name=data_set_filename, checksum=checksum, size=size, feature_model_id=fm.id
                 )
                 fm.files.append(file)
             self.repository.session.commit()
@@ -220,13 +220,13 @@ class DataSetService(BaseService):
         if publish_after_update:
             zenodo.publish_deposition(dataset.ds_meta_data.deposition_id)
 
-    def save_temp_uvl(self, file, current_user) -> dict:
-        """Persist an uploaded UVL file under the current user's temp folder.
+    def save_temp_file(self, file, current_user) -> dict:
+        """Persist an uploaded UVL or CSV file under the current user's temp folder.
 
         Disambiguates collisions by appending ``" (n)"`` until the name is
         free. Returns a result dict the route turns into JSON.
         """
-        if not file or not file.filename.endswith(".uvl"):
+        if not file or (not file.filename.endswith(".uvl") and not file.filename.endswith(".csv")):
             return {"status": "error", "code": 400, "message": "No valid file"}
 
         temp_folder = current_user.temp_folder()
@@ -250,12 +250,12 @@ class DataSetService(BaseService):
         return {
             "status": "ok",
             "code": 200,
-            "message": "UVL uploaded and validated successfully",
+            "message": "File uploaded and validated successfully",
             "filename": filename,
         }
 
     def delete_temp_file(self, filename: str, current_user) -> dict:
-        """Remove a previously-uploaded UVL from the user's temp folder."""
+        """Remove a previously-uploaded file from the user's temp folder."""
         if not filename:
             return {"status": "error", "code": 400, "error": "Error: filename missing"}
         target = os.path.join(current_user.temp_folder(), filename)

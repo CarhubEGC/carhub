@@ -36,7 +36,7 @@ def _make_dataset(title, description, author_name, tags, created_at, publication
     db.session.add(Author(name=author_name, affiliation="Some University", ds_meta_data_id=ds_meta_data.id))
     dataset = DataSet(user_id=_owner().id, ds_meta_data_id=ds_meta_data.id, created_at=created_at)
     fm_meta_data = FMMetaData(
-        uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
+        data_set_filename=f"{title.lower().replace(' ', '_')}.uvl",
         title=title,
         description=description,
         publication_type=publication_type,

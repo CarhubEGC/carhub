@@ -22,7 +22,7 @@ def test_feature_model_repr_uses_its_id():
 
 def test_fm_meta_data_repr_uses_its_title():
     meta_data = FMMetaData(
-        uvl_filename="smart_home.uvl",
+        data_set_filename="smart_home.uvl",
         title="Smart Home",
         description="A smart home feature model",
         publication_type=PublicationType.JOURNAL_ARTICLE,
@@ -37,7 +37,7 @@ def test_fm_metrics_repr_reports_both_solver_counts():
 
 def test_fm_meta_data_keeps_the_publication_type_enum_member():
     meta_data = FMMetaData(
-        uvl_filename="car.uvl",
+        data_set_filename="car.uvl",
         title="Car",
         description="A car feature model",
         publication_type=PublicationType.BOOK,

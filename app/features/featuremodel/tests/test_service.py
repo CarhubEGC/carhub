@@ -25,7 +25,7 @@ def _make_feature_model(title="Smart Home"):
     db.session.flush()
     dataset = DataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
     fm_meta_data = FMMetaData(
-        uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
+        data_set_filename=f"{title.lower().replace(' ', '_')}.uvl",
         title=title,
         description=f"{title} description",
         publication_type=PublicationType.JOURNAL_ARTICLE,
