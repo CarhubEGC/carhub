@@ -150,8 +150,7 @@ def test_search_without_a_json_body_behaves_like_an_unfiltered_search(test_app, 
 def test_advanced_filters_are_shareable_and_prefilled_from_the_url(test_app, test_client):
     _seed_corpus(test_app)
     page = test_client.get(
-        "/explore?author=Alice&tags=iot&tags=home&date_from=2024-01-01"
-        "&date_to=2024-01-31&min_models=2"
+        "/explore?author=Alice&tags=iot&tags=home&date_from=2024-01-01" "&date_to=2024-01-31&min_models=2"
     )
     assert page.status_code == 200
     for value in (b'value="Alice"', b'value="iot, home"', b'value="2024-01-01"', b'value="2"'):
