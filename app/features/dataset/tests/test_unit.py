@@ -784,6 +784,8 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
     )
     created = datetime(2026, 1, 1, tzinfo=timezone.utc)
     dataset = DataSet(id=42, ds_meta_data=metadata, created_at=created)
+    monkeypatch.setattr(DataSet, "get_download_count", lambda _dataset: 0)
+    monkeypatch.setattr(DataSet, "get_view_count", lambda _dataset: 0)
     monkeypatch.setenv("DOMAIN", "example.test")
     with Flask(__name__).test_request_context(base_url="https://example.test"):
         result = dataset.to_dict()
