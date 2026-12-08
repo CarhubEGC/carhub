@@ -5,7 +5,7 @@ import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import func, or_, select
 
-from app.features.dataset.models import Author, DataSet, DSMetaData, DSMetrics, PublicationType
+from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
 
