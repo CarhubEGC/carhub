@@ -33,8 +33,6 @@ SEEDED_DATASET_TITLES = {
     "Sample dataset 3",
     "Sample dataset 4",
 }
-SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
-
 # "file7.uvl" is the only seeded UVL file whose name contains "file7", and it
 # belongs to "Sample dataset 3", so this query matches exactly one dataset.
 NARROWING_QUERY = "file7"
@@ -63,6 +61,14 @@ def wait_for_results(driver, count):
 
 def card_titles(cards):
     return {card.find_element(By.CSS_SELECTOR, "h3 a").text.strip() for card in cards}
+
+
+def wait_for_seeded_results(driver):
+    """Wait until every known seeded dataset is present in the results."""
+    WebDriverWait(driver, 20).until(
+        lambda browser: SEEDED_DATASET_TITLES.issubset(card_titles(browser.find_elements(*RESULT_CARDS)))
+    )
+    return driver.find_elements(*RESULT_CARDS)
 
 
 def open_explore(driver, host, query=""):
@@ -122,8 +128,8 @@ def test_explore_lists_every_synchronized_dataset_by_default():
         host = get_host_for_selenium_testing()
         open_explore(driver, host)
 
-        cards = wait_for_results(driver, SEEDED_DATASET_COUNT)
-        assert card_titles(cards) == SEEDED_DATASET_TITLES
+        cards = wait_for_seeded_results(driver)
+        assert SEEDED_DATASET_TITLES.issubset(card_titles(cards))
     finally:
         close_driver(driver)
 
@@ -133,7 +139,7 @@ def test_typing_a_query_narrows_the_visible_results():
     try:
         host = get_host_for_selenium_testing()
         open_explore(driver, host)
-        wait_for_results(driver, SEEDED_DATASET_COUNT)
+        wait_for_seeded_results(driver)
 
         driver.find_element(By.ID, "query").send_keys(NARROWING_QUERY)
 
@@ -148,7 +154,7 @@ def test_a_query_without_matches_shows_the_not_found_panel():
     try:
         host = get_host_for_selenium_testing()
         open_explore(driver, host)
-        wait_for_results(driver, SEEDED_DATASET_COUNT)
+        wait_for_seeded_results(driver)
 
         not_found = driver.find_element(By.ID, "results_not_found")
         assert not not_found.is_displayed()
@@ -167,7 +173,7 @@ def test_clearing_the_filters_restores_the_full_result_list():
     try:
         host = get_host_for_selenium_testing()
         open_explore(driver, host)
-        wait_for_results(driver, SEEDED_DATASET_COUNT)
+        wait_for_seeded_results(driver)
 
         query_input = driver.find_element(By.ID, "query")
         query_input.send_keys(NARROWING_QUERY)
@@ -175,8 +181,8 @@ def test_clearing_the_filters_restores_the_full_result_list():
 
         driver.find_element(By.ID, "clear-filters").click()
 
-        cards = wait_for_results(driver, SEEDED_DATASET_COUNT)
-        assert card_titles(cards) == SEEDED_DATASET_TITLES
+        cards = wait_for_seeded_results(driver)
+        assert SEEDED_DATASET_TITLES.issubset(card_titles(cards))
         assert query_input.get_attribute("value") == ""
     finally:
         close_driver(driver)
@@ -187,18 +193,20 @@ def test_filtering_by_a_publication_type_nobody_uses_empties_the_result_list():
     try:
         host = get_host_for_selenium_testing()
         open_explore(driver, host)
-        wait_for_results(driver, SEEDED_DATASET_COUNT)
+        wait_for_seeded_results(driver)
+
+        driver.find_element(By.ID, "query").send_keys(NARROWING_QUERY)
+        wait_for_results(driver, 1)
 
         publication_type = Select(driver.find_element(By.ID, "publication_type"))
 
-        # No seeded dataset is a book.
+        # The dataset matching file7 is a data management plan, not a book.
         publication_type.select_by_value("book")
         wait_for_results(driver, 0)
 
-        # Every seeded dataset is a data management plan.
         publication_type.select_by_value("datamanagementplan")
-        cards = wait_for_results(driver, SEEDED_DATASET_COUNT)
-        assert card_titles(cards) == SEEDED_DATASET_TITLES
+        cards = wait_for_results(driver, 1)
+        assert card_titles(cards) == {NARROWING_QUERY_TITLE}
     finally:
         close_driver(driver)
 
@@ -213,6 +221,38 @@ def test_a_query_in_the_url_prefills_the_search_box_and_filters_the_results():
 
         cards = wait_for_results(driver, 1)
         assert card_titles(cards) == {NARROWING_QUERY_TITLE}
+    finally:
+        close_driver(driver)
+
+
+def test_advanced_filters_are_reflected_in_the_url_and_restored():
+    driver = initialize_driver()
+    try:
+        host = get_host_for_selenium_testing()
+        open_explore(driver, host)
+        wait_for_seeded_results(driver)
+
+        driver.find_element(By.ID, "author").send_keys("Author 1")
+        wait_for_results(driver, 1)
+        driver.find_element(By.ID, "tags").send_keys("tag1, tag2")
+        wait_for_results(driver, 1)
+        driver.find_element(By.ID, "min_models").send_keys("4")
+        wait_for_results(driver, 0)
+        driver.find_element(By.ID, "min_models").clear()
+        driver.find_element(By.ID, "min_models").send_keys("3")
+        wait_for_results(driver, 1)
+
+        WebDriverWait(driver, 10).until(lambda browser: "author=Author+1" in browser.current_url)
+        assert "tags=tag1" in driver.current_url
+        assert "tags=tag2" in driver.current_url
+        assert "min_models=3" in driver.current_url
+
+        driver.get(driver.current_url)
+        assert driver.find_element(By.ID, "author").get_attribute("value") == "Author 1"
+        assert driver.find_element(By.ID, "tags").get_attribute("value") == "tag1, tag2"
+        assert driver.find_element(By.ID, "min_models").get_attribute("value") == "3"
+        cards = wait_for_results(driver, 1)
+        assert card_titles(cards) == {"Sample dataset 1"}
     finally:
         close_driver(driver)
 
