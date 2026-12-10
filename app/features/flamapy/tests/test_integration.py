@@ -74,6 +74,19 @@ def test_check_uvl_reports_a_valid_model(test_client):
     assert response.get_json() == {"message": "Valid Model"}
 
 
+def test_uvl_tree_renders_nested_features_and_cardinalities(test_client):
+    file_id = _persist_hubfile(test_client)
+
+    response = test_client.get(f"/uvl/files/{file_id}/tree")
+
+    assert response.status_code == 200
+    assert b"Chat" in response.data
+    assert b"Connection" in response.data
+    assert b"Peer 2 Peer" in response.data
+    assert b'aria-label="Cardinality 1 to 3"' in response.data
+    assert test_client.get("/uvl/files/99999/tree").status_code == 404
+
+
 def test_check_uvl_reports_errors_for_a_malformed_model(test_client):
     file_id = _persist_hubfile(test_client, filename="broken.uvl", uvl_content=MALFORMED_UVL)
 

@@ -4,6 +4,11 @@ function on_explore_page() {
     return document.getElementById('filters') !== null;
 }
 
+function escapeExploreHtml(value) {
+    const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+    return String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     if (!on_explore_page()) return;
     send_query();
@@ -36,6 +41,7 @@ function send_query() {
                 csrf_token: csrfToken,
                 query: document.querySelector('#query').value,
                 publication_type: document.querySelector('#publication_type').value,
+                dataset_type: document.querySelector('#dataset_type').value,
                 sorting: document.querySelector('[name="sorting"]:checked').value,
             };
 
@@ -80,9 +86,10 @@ function send_query() {
                             <div class="card">
                                 <div class="card-body">
                                     <div class="d-flex align-items-center justify-content-between">
-                                        <h3><a href="${dataset.url}">${dataset.title}</a></h3>
+                                        <h3><a href="${escapeExploreHtml(dataset.url)}">${escapeExploreHtml(dataset.title)}</a></h3>
                                         <div>
-                                            <span class="badge bg-primary" style="cursor: pointer;" onclick="set_publication_type_as_query('${dataset.publication_type}')">${dataset.publication_type}</span>
+                                            <span class="badge bg-secondary">${escapeExploreHtml(dataset.type_label)}</span>
+                                            <span class="badge bg-primary" style="cursor: pointer;" data-publication-filter>${escapeExploreHtml(dataset.publication_type)}</span>
                                         </div>
                                     </div>
                                     <p class="text-secondary">${formatDate(dataset.created_at)}</p>
@@ -98,7 +105,7 @@ function send_query() {
                                             </span>
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            <p class="card-text">${dataset.description}</p>
+                                            <p class="card-text">${escapeExploreHtml(dataset.description)}</p>
                                         </div>
 
                                     </div>
@@ -112,7 +119,7 @@ function send_query() {
                                         </div>
                                         <div class="col-md-8 col-12">
                                             ${dataset.authors.map(author => `
-                                                <p class="p-0 m-0">${author.name}${author.affiliation ? ` (${author.affiliation})` : ''}${author.orcid ? ` (${author.orcid})` : ''}</p>
+                                                <p class="p-0 m-0">${escapeExploreHtml(author.name)}${author.affiliation ? ` (${escapeExploreHtml(author.affiliation)})` : ''}${author.orcid ? ` (${escapeExploreHtml(author.orcid)})` : ''}</p>
                                             `).join('')}
                                         </div>
 
@@ -126,7 +133,7 @@ function send_query() {
                                             </span>
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            ${dataset.tags.map(tag => `<span class="badge bg-primary me-1" style="cursor: pointer;" onclick="set_tag_as_query('${tag}')">${tag}</span>`).join('')}
+                                            ${dataset.tags.map(tag => `<span class="badge bg-primary me-1" style="cursor: pointer;" data-tag-filter>${escapeExploreHtml(tag)}</span>`).join('')}
                                         </div>
 
                                     </div>
@@ -137,7 +144,7 @@ function send_query() {
 
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            <a href="${dataset.url}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
+                                            <a href="${escapeExploreHtml(dataset.url)}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
                                                 View dataset
                                             </a>
                                             <a href="/dataset/download/${dataset.id}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
@@ -152,6 +159,12 @@ function send_query() {
                             </div>
                         `;
 
+                        card.querySelector('[data-publication-filter]').addEventListener('click', event => {
+                            set_publication_type_as_query(event.currentTarget.textContent);
+                        });
+                        card.querySelectorAll('[data-tag-filter]').forEach(tag => {
+                            tag.addEventListener('click', event => set_tag_as_query(event.currentTarget.textContent));
+                        });
                         document.getElementById('results').appendChild(card);
                     });
                 })
@@ -205,6 +218,7 @@ function clearFilters() {
     // Reset the publication type to its default value
     let publicationTypeSelect = document.querySelector('#publication_type');
     publicationTypeSelect.value = "any"; // replace "any" with whatever your default value is
+    document.querySelector('#dataset_type').value = 'any';
     // publicationTypeSelect.dispatchEvent(new Event('input', {bubbles: true}));
 
     // Reset the sorting option

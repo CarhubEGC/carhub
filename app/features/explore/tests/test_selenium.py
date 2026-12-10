@@ -173,11 +173,16 @@ def test_clearing_the_filters_restores_the_full_result_list():
         query_input.send_keys(NARROWING_QUERY)
         wait_for_results(driver, 1)
 
+        dataset_type = Select(driver.find_element(By.ID, "dataset_type"))
+        dataset_type.select_by_value("car_data_set")
+        wait_for_results(driver, 0)
+
         driver.find_element(By.ID, "clear-filters").click()
 
         cards = wait_for_results(driver, SEEDED_DATASET_COUNT)
         assert card_titles(cards) == SEEDED_DATASET_TITLES
         assert query_input.get_attribute("value") == ""
+        assert dataset_type.first_selected_option.get_attribute("value") == "any"
     finally:
         close_driver(driver)
 

@@ -4,6 +4,7 @@ import io
 import math
 import os
 import re
+from itertools import islice
 from pathlib import Path
 from unicodedata import normalize
 
@@ -96,6 +97,27 @@ def csv_path(dataset: CarDataSet, filename: str) -> Path:
     return (
         Path(os.getenv("WORKING_DIR", "")) / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}" / filename
     )
+
+
+def preview_car_csv(dataset: CarDataSet):
+    if dataset.csv_file is None:
+        return None
+
+    limit = 10
+    try:
+        with csv_path(dataset, dataset.csv_file.name).open(encoding="utf-8-sig", newline="") as source:
+            reader = csv.reader(source, strict=True)
+            header = [column_key(column) for column in next(reader, [])]
+            indexes = [header.index(column_key(column)) for column in CSV_COLUMNS]
+            records = list(islice((record for record in reader if record), limit + 1))
+            rows = [
+                [record[index] if len(record[index]) <= 120 else f"{record[index][:120]}…" for index in indexes]
+                for record in records[:limit]
+            ]
+    except (OSError, ValueError, IndexError, csv.Error):
+        return None
+
+    return tuple(CSV_COLUMNS), rows, len(records) > limit
 
 
 class CarDataSetService(DataSetService):

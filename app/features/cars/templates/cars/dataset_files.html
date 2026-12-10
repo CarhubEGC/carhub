@@ -1,0 +1,14 @@
+<div class="list-group">
+    <div class="list-group-item d-flex justify-content-between align-items-center">
+        <h4 class="mb-0">CSV files</h4>
+        <span class="badge bg-dark">{{ dataset.get_files_count() }}</span>
+    </div>
+    {% if dataset.csv_file %}
+        <div class="list-group-item">
+            <p class="mb-2">{{ dataset.csv_file.name }} ({{ dataset.csv_file.get_formatted_size() }})</p>
+            <a href="{{ url_for('cars.download_csv', dataset_id=dataset.id) }}" class="btn btn-outline-primary btn-sm">
+                Download CSV
+            </a>
+        </div>
+    {% endif %}
+</div>

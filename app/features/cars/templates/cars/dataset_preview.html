@@ -1,0 +1,26 @@
+{% set preview = dataset.csv_preview() %}
+<section class="card mt-3" aria-labelledby="csv-preview-title">
+    <div class="card-body">
+        <h2 class="h4" id="csv-preview-title">CSV preview</h2>
+        {% if preview and preview[1] %}
+            {% set columns, rows, has_more = preview %}
+            <div class="table-responsive">
+                <table class="table table-sm mb-0" id="csv-preview">
+                    {% if has_more %}<caption>Showing the first {{ rows | length }} rows.</caption>{% endif %}
+                    <thead>
+                        <tr>
+                            {% for column in columns %}<th scope="col">{{ column }}</th>{% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in rows %}
+                            <tr>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="mb-0">The CSV preview is unavailable.</p>
+        {% endif %}
+    </div>
+</section>

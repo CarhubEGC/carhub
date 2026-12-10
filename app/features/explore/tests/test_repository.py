@@ -6,7 +6,8 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
+from app.features.cars.models import CarCsvFile
+from app.features.dataset.models import Author, BaseDataSet, CarDataSet, DataSetType, DSMetaData, PublicationType
 from app.features.explore.repositories import ExploreRepository
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
@@ -106,6 +107,30 @@ def test_blank_query_returns_every_eligible_dataset_newest_first(test_app, clean
         _seed_corpus()
         results = ExploreRepository().filter("")
         assert _titles(results) == ["Home Banking", "Car Configurator", "Smart Home"]
+
+
+def test_explore_finds_published_car_csv_and_filters_both_dataset_types(test_app, clean_database):
+    with test_app.app_context():
+        _seed_corpus()
+        for title, doi, filename in (
+            ("Used cars", "10.5072/cars", "inventory.csv"),
+            ("Electric cars", "10.5072/electric", "electric.csv"),
+            ("Unpublished cars", None, "draft.csv"),
+        ):
+            metadata = DSMetaData(title=title, description="Vehicles", publication_type=PublicationType.OTHER)
+            metadata.dataset_doi = doi
+            dataset = CarDataSet(user_id=_owner().id, ds_meta_data=metadata)
+            dataset.csv_file = CarCsvFile(name=filename, checksum="checksum", size=30)
+            db.session.add(dataset)
+        db.session.commit()
+
+        repository = ExploreRepository()
+        assert _titles(repository.filter("inventory.csv")) == ["Used cars"]
+        assert _titles(repository.filter("10.5072/cars")) == ["Used cars"]
+        assert _titles(repository.filter("vehicles", dataset_type=DataSetType.UVL.value)) == []
+        assert set(_titles(repository.filter(dataset_type=DataSetType.CAR.value))) == {"Used cars", "Electric cars"}
+        assert _titles(repository.filter("draft.csv")) == []
+        assert _titles(repository.filter("smart_home.uvl", dataset_type=DataSetType.UVL.value)) == ["Smart Home"]
 
 
 def test_whitespace_only_query_behaves_like_a_blank_query(test_app, clean_database):

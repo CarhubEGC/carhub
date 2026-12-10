@@ -76,6 +76,10 @@ class DSMetaData(db.Model):
 
 
 class BaseDataSet(db.Model):
+    type_label = "UVL"
+    files_template = "uvl/dataset_files.html"
+    preview_template = None
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
 
@@ -140,6 +144,7 @@ class BaseDataSet(db.Model):
     def to_dict(self):
         return {
             "title": self.ds_meta_data.title,
+            "type_label": self.type_label,
             "id": self.id,
             "created_at": self.created_at,
             "created_at_timestamp": int(self.created_at.timestamp()),
@@ -172,6 +177,10 @@ class UvlDataSet(BaseDataSet):
 
 
 class CarDataSet(BaseDataSet):
+    type_label = "Cars"
+    files_template = "cars/dataset_files.html"
+    preview_template = "cars/dataset_preview.html"
+
     __mapper_args__ = {
         "polymorphic_identity": DataSetType.CAR.value,
     }
@@ -180,6 +189,11 @@ class CarDataSet(BaseDataSet):
 
     def files(self):
         return [self.csv_file] if self.csv_file else []
+
+    def csv_preview(self):
+        from app.features.cars.services import preview_car_csv
+
+        return preview_car_csv(self)
 
 
 class DataSetRevision(db.Model):

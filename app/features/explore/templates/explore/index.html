@@ -48,7 +48,7 @@
                         <div class="col-12">
                             <div class="mb-3">
                                 <label class="form-label" for="query">
-                                    Search for datasets by title, description, authors, tags, UVL files...
+                                    Search by title, description, authors, tags, DOI or filename
                                 </label>
                                 <input class="form-control" id="query" name="query" required="" type="text"
                                        value="" autofocus>
@@ -84,6 +84,17 @@
                                 </select>
                             </div>
 
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="mb-3">
+                                <label class="form-label" for="dataset_type">Filter by dataset type</label>
+                                <select class="form-control" id="dataset_type" name="dataset_type">
+                                    <option value="any">Any</option>
+                                    <option value="uvl_data_set">UVL</option>
+                                    <option value="car_data_set">Cars</option>
+                                </select>
+                            </div>
                         </div>
 
                     </div>
