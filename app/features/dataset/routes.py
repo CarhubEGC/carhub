@@ -36,6 +36,8 @@ ds_view_record_service = DSViewRecordService()
 @login_required
 def edit_dataset(dataset_id):
     dataset = dataset_service.get_or_404(dataset_id)
+    if not dataset.edit_endpoint:
+        abort(404)
     return current_app.view_functions[dataset.edit_endpoint](dataset_id)
 
 

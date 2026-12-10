@@ -4,8 +4,9 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
+from app.features.dataset.models import DSMetaData, PublicationType
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
+from app.features.uvl.models import UvlDataSet
 
 pytestmark = pytest.mark.repository
 
@@ -22,7 +23,7 @@ def _make_dataset():
     )
     db.session.add_all([user, ds_meta_data])
     db.session.flush()
-    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
+    dataset = UvlDataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
     db.session.add(dataset)
     db.session.commit()
     return dataset

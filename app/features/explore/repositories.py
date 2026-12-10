@@ -3,11 +3,9 @@ from datetime import date
 
 import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, case, false, or_
 
-from app.features.cars.models import CarCsvFile
-from app.features.dataset.models import Author, BaseDataSet, DataSetType, DSMetaData, PublicationType
-from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 
 
 class ExploreRepository(BaseRepository):
@@ -50,13 +48,18 @@ class ExploreRepository(BaseRepository):
         **kwargs,
     ):
         tags = tags or []
+        types = BaseDataSet.dataset_types()
+        selected_types = {dataset_type: types[dataset_type]} if dataset_type in types else types
         datasets = (
             self.model.query.join(BaseDataSet.ds_meta_data)
             .outerjoin(DSMetaData.authors)
-            .outerjoin(BaseDataSet.feature_models)
-            .outerjoin(FeatureModel.fm_meta_data)
-            .outerjoin(CarCsvFile, CarCsvFile.id == BaseDataSet.id)
-            .filter(DSMetaData.dataset_doi.isnot(None), or_(FMMetaData.id.isnot(None), CarCsvFile.id.isnot(None)))
+            .filter(
+                DSMetaData.dataset_doi.isnot(None),
+                or_(
+                    false(),
+                    *(and_(BaseDataSet.type == key, model.search_content()) for key, model in selected_types.items()),
+                ),
+            )
         )
 
         columns = (
@@ -66,29 +69,22 @@ class ExploreRepository(BaseRepository):
             Author.name,
             Author.affiliation,
             Author.orcid,
-            FMMetaData.title,
-            FMMetaData.description,
-            FMMetaData.tags,
         )
         identifiers = (
             DSMetaData.dataset_doi,
             DSMetaData.publication_doi,
-            FMMetaData.data_set_filename,
-            FMMetaData.publication_doi,
-            CarCsvFile.name,
         )
         normalized_query = unidecode.unidecode(query).lower()
         words = re.sub(r'[,.":\'()\[\]^;!¡¿?]', "", normalized_query).split()
-        identifier_words = [word.strip(",\":'()[]^;!¡¿?") for word in normalized_query.split()]
+        identifier_words = list(filter(None, (word.strip(",\":'()[]^;!¡¿?") for word in normalized_query.split())))
         matches = [column.ilike(f"%{word}%") for word in words for column in columns]
         matches.extend(column.ilike(f"%{word}%") for word in identifier_words if word for column in identifiers)
-        if matches:
+        if words or identifier_words:
+            matches.extend(
+                and_(BaseDataSet.type == key, model.search_content((words, identifier_words)))
+                for key, model in selected_types.items()
+            )
             datasets = datasets.filter(or_(*matches))
-
-        if dataset_type == DataSetType.UVL.value:
-            datasets = datasets.filter(BaseDataSet.type.in_([DataSetType.UVL.value, "data_set"]))
-        elif dataset_type == DataSetType.CAR.value:
-            datasets = datasets.filter(BaseDataSet.type == DataSetType.CAR.value)
 
         if publication_type != "any":
             matching_type = None
@@ -127,11 +123,8 @@ class ExploreRepository(BaseRepository):
         maximum_models = self._parse_count(max_models, "max_models")
         if minimum_models is not None and maximum_models is not None and minimum_models > maximum_models:
             raise ValueError("min_models cannot exceed max_models")
-        model_count = (
-            select(func.count(FeatureModel.id))
-            .where(FeatureModel.data_set_id == BaseDataSet.id)
-            .correlate(BaseDataSet)
-            .scalar_subquery()
+        model_count = case(
+            *((BaseDataSet.type == key, model.search_model_count()) for key, model in selected_types.items()), else_=0
         )
         if minimum_models is not None:
             datasets = datasets.filter(model_count >= minimum_models)

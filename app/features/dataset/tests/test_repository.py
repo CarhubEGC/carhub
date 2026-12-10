@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import CarDataSet, DataSetType, PublicationType, UvlDataSet
+from app.features.cars.models import CarDataSet
+from app.features.dataset.models import DataSetType, PublicationType
 from app.features.dataset.repositories import (
     DataSetRepository,
     DOIMappingRepository,
@@ -13,6 +14,7 @@ from app.features.dataset.repositories import (
     DSMetaDataRepository,
     DSViewRecordRepository,
 )
+from app.features.uvl.models import UvlDataSet
 
 pytestmark = pytest.mark.repository
 

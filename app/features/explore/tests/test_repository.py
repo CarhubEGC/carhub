@@ -6,18 +6,11 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.cars.models import CarCsvFile
-from app.features.dataset.models import (
-    Author,
-    BaseDataSet,
-    CarDataSet,
-    DataSetType,
-    DSMetaData,
-    DSMetrics,
-    PublicationType,
-)
+from app.features.cars.models import CarCsvFile, CarDataSet
+from app.features.dataset.models import Author, DataSetType, DSMetaData, PublicationType
 from app.features.explore.repositories import ExploreRepository
 from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.uvl.models import UvlDataSet, UvlMetrics
 
 pytestmark = pytest.mark.repository
 
@@ -55,11 +48,6 @@ def _make_dataset(
         dataset_doi=dataset_doi,
         publication_date=publication_date,
         tags=tags,
-        ds_metrics=(
-            DSMetrics(number_of_models=str(number_of_models), number_of_features=str(number_of_features))
-            if number_of_models is not None or number_of_features is not None
-            else None
-        ),
     )
     db.session.add(ds_meta_data)
     db.session.flush()
@@ -71,7 +59,12 @@ def _make_dataset(
             ds_meta_data_id=ds_meta_data.id,
         )
     )
-    dataset = BaseDataSet(
+    dataset = UvlDataSet(
+        uvl_metrics=(
+            UvlMetrics(number_of_models=str(number_of_models), number_of_features=str(number_of_features))
+            if number_of_models is not None or number_of_features is not None
+            else None
+        ),
         user_id=_owner().id,
         ds_meta_data_id=ds_meta_data.id,
         created_at=created_at or datetime(2024, 1, 1),

@@ -91,8 +91,9 @@
                                 <label class="form-label" for="dataset_type">Filter by dataset type</label>
                                 <select class="form-control" id="dataset_type" name="dataset_type">
                                     <option value="any" {% if filters.dataset_type == "any" %}selected{% endif %}>Any</option>
-                                    <option value="uvl_data_set" {% if filters.dataset_type == "uvl_data_set" %}selected{% endif %}>UVL</option>
-                                    <option value="car_data_set" {% if filters.dataset_type == "car_data_set" %}selected{% endif %}>Cars</option>
+                                    {% for value, label in dataset_types.items() %}
+                                        <option value="{{ value }}" {% if filters.dataset_type == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
                                 </select>
                             </div>
                         </div>

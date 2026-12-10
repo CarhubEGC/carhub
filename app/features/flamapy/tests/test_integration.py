@@ -8,13 +8,14 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
+from app.features.dataset.models import DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
+from app.features.uvl.models import UvlDataSet
 
 pytestmark = pytest.mark.integration
 
-UVL_EXAMPLES = Path(__file__).resolve().parents[2] / "dataset" / "uvl_examples"
+UVL_EXAMPLES = Path(__file__).resolve().parents[2] / "uvl" / "examples"
 
 MALFORMED_UVL = "features\n    Chat\n        mandatory\n            @@@ ???\n"
 
@@ -37,7 +38,7 @@ def _persist_hubfile(test_client, filename="model.uvl", write_to_disk=True, uvl_
         db.session.add(meta_data)
         db.session.commit()
 
-        dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
+        dataset = UvlDataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
         db.session.add(dataset)
         db.session.commit()
 

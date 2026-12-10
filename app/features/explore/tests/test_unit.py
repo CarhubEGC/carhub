@@ -72,6 +72,7 @@ def test_index_preserves_search_query_in_template(monkeypatch):
     render.assert_called_once_with(
         "explore/index.html",
         form=form,
+        dataset_types={"uvl_data_set": "UVL", "car_data_set": "Cars"},
         filters={
             "query": "tree",
             "dataset_type": "car_data_set",

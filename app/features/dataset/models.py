@@ -46,15 +46,6 @@ class Author(db.Model):
         return {"name": self.name, "affiliation": self.affiliation, "orcid": self.orcid}
 
 
-class DSMetrics(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    number_of_models = db.Column(db.String(120))
-    number_of_features = db.Column(db.String(120))
-
-    def __repr__(self):
-        return f"DSMetrics<models={self.number_of_models}, features={self.number_of_features}>"
-
-
 class DSMetaData(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     deposition_id = db.Column(db.Integer)
@@ -67,8 +58,6 @@ class DSMetaData(db.Model):
     dataset_doi = db.Column(db.String(120))
     publication_date = db.Column(db.Date)
     tags = db.Column(db.String(120))
-    ds_metrics_id = db.Column(db.Integer, db.ForeignKey("ds_metrics.id"))
-    ds_metrics = db.relationship("DSMetrics", uselist=False, backref="ds_meta_data", cascade="all, delete")
     authors = db.relationship("Author", backref="ds_meta_data", lazy=True, cascade="all, delete")
 
     @property
@@ -77,9 +66,9 @@ class DSMetaData(db.Model):
 
 
 class BaseDataSet(db.Model):
-    type_label = "UVL"
-    edit_endpoint = "uvl.edit_dataset"
-    files_template = "uvl/dataset_files.html"
+    type_label = "Dataset"
+    edit_endpoint = None
+    files_template = None
     preview_template = None
 
     id = db.Column(db.Integer, primary_key=True)
@@ -89,7 +78,6 @@ class BaseDataSet(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
-    feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
     revisions = db.relationship("DataSetRevision", order_by="DataSetRevision.id.desc()", cascade="all, delete")
 
     type = db.Column(db.String(120), nullable=False)
@@ -103,7 +91,17 @@ class BaseDataSet(db.Model):
         return self.ds_meta_data.title
 
     def files(self):
-        return [file for fm in self.feature_models for file in fm.files]
+        return []
+
+    @classmethod
+    def dataset_types(cls):
+        return {
+            key: mapper.class_ for key, mapper in cls.__mapper__.polymorphic_map.items() if mapper.class_ is not cls
+        }
+
+    @classmethod
+    def search_model_count(cls):
+        return 0
 
     def delete(self):
         db.session.delete(self)
@@ -170,33 +168,6 @@ class BaseDataSet(db.Model):
 
     def __repr__(self):
         return f"DataSet<{self.id}>"
-
-
-class UvlDataSet(BaseDataSet):
-    __mapper_args__ = {
-        "polymorphic_identity": DataSetType.UVL.value,
-    }
-
-
-class CarDataSet(BaseDataSet):
-    type_label = "Cars"
-    edit_endpoint = "cars.edit_dataset"
-    files_template = "cars/dataset_files.html"
-    preview_template = "cars/dataset_preview.html"
-
-    __mapper_args__ = {
-        "polymorphic_identity": DataSetType.CAR.value,
-    }
-
-    csv_file = db.relationship("CarCsvFile", uselist=False, cascade="all, delete-orphan")
-
-    def files(self):
-        return [self.csv_file] if self.csv_file else []
-
-    def csv_preview(self):
-        from app.features.cars.services import preview_car_csv
-
-        return preview_car_csv(self)
 
 
 class DataSetRevision(db.Model):

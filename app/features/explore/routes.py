@@ -1,5 +1,6 @@
 from flask import jsonify, render_template, request
 
+from app.features.dataset.models import BaseDataSet
 from app.features.explore import explore_bp
 from app.features.explore.forms import ExploreForm
 from app.features.explore.services import ExploreService
@@ -25,6 +26,7 @@ def index():
         "explore/index.html",
         form=ExploreForm(),
         filters=filters,
+        dataset_types={key: model.type_label for key, model in BaseDataSet.dataset_types().items()},
     )
 
 

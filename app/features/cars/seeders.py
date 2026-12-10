@@ -6,9 +6,9 @@ from splent_framework.seeders.BaseSeeder import BaseSeeder
 from werkzeug.datastructures import FileStorage
 
 from app.features.auth.models import User
-from app.features.cars.models import CarCsvFile
+from app.features.cars.models import CarCsvFile, CarDataSet
 from app.features.cars.services import csv_path, read_car_csv
-from app.features.dataset.models import Author, CarDataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, DSMetaData, PublicationType
 
 SAMPLE_CAR_TITLE = "Sample car dataset"
 SAMPLE_CAR_DOI = "10.1234/car-demo"

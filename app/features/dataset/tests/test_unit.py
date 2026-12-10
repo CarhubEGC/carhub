@@ -15,7 +15,7 @@ from werkzeug.exceptions import Forbidden, NotFound
 
 from app.features.dataset import models as dataset_models
 from app.features.dataset import repositories as dataset_repositories
-from app.features.dataset import routes, seeders
+from app.features.dataset import routes
 from app.features.dataset import services as dataset_services
 from app.features.dataset.forms import DataSetEditForm
 from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
@@ -23,8 +23,10 @@ from app.features.dataset.services import DataSetService, SizeService
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
 from app.features.uvl import routes as uvl_routes
+from app.features.uvl import seeders
 from app.features.uvl import services as uvl_services
 from app.features.uvl.forms import DataSetForm, FeatureModelForm
+from app.features.uvl.models import UvlDataSet, UvlMetrics
 from app.features.uvl.services import UvlDataSetService, calculate_checksum_and_size
 from app.features.zenodo import services as zenodo_services
 
@@ -106,7 +108,7 @@ def test_get_zenodo_url_points_at_the_configured_deposition_record(monkeypatch, 
 
 
 def test_files_and_sizes_are_aggregated_across_feature_models():
-    dataset = BaseDataSet(
+    dataset = UvlDataSet(
         feature_models=[
             FeatureModel(files=[Hubfile(size=100), Hubfile(size=200)]),
             FeatureModel(files=[Hubfile(size=724)]),
@@ -115,7 +117,7 @@ def test_files_and_sizes_are_aggregated_across_feature_models():
 
     assert BaseDataSet.get_files_count(dataset) == 3
     assert BaseDataSet.get_file_total_size(dataset) == 1024
-    assert len(BaseDataSet.files(dataset)) == 3
+    assert len(dataset.files()) == 3
 
 
 def test_publication_type_none_is_the_documented_default_value():
@@ -127,7 +129,7 @@ def test_publication_type_none_is_the_documented_default_value():
 def metadata_edit():
     metadata = DSMetaData(title="Original", description="Description", tags=None, version_major=1, version_minor=2)
     metadata.authors = [Author(name="Original author", affiliation=None, orcid=None)]
-    dataset = BaseDataSet(id=42, ds_meta_data=metadata)
+    dataset = UvlDataSet(id=42, ds_meta_data=metadata)
     form = Mock(spec=DataSetForm)
     form.get_dsmetadata.return_value = {"title": "Original", "description": "Description", "tags": ""}
     form.get_authors.return_value = [{"name": "Original author", "affiliation": "", "orcid": ""}]
@@ -386,7 +388,7 @@ def test_update_deposition_metadata_only_republishes_successful_edits(monkeypatc
     http.post.return_value.status_code = edit_status
     http.put.return_value.status_code = update_status
     monkeypatch.setattr(dataset_services, "requests", http)
-    dataset = BaseDataSet(ds_meta_data=DSMetaData(deposition_id=42, publication_type=PublicationType.BOOK))
+    dataset = UvlDataSet(ds_meta_data=DSMetaData(deposition_id=42, publication_type=PublicationType.BOOK))
     form = Mock()
     form.get_dsmetadata.return_value = {"title": "Models", "description": "Description", "tags": "cars"}
     form.get_authors.return_value = [{"name": "Ada", "affiliation": "University", "orcid": ""}]
@@ -773,7 +775,7 @@ def test_dataset_view_cookie_is_reused_and_recorded_once(monkeypatch, cookie, ex
     service = dataset_services.DSViewRecordService()
     service.repository = Mock()
     service.repository.the_record_exists.return_value = exists
-    dataset = BaseDataSet(id=42)
+    dataset = UvlDataSet(id=42)
     monkeypatch.setattr(dataset_services, "request", SimpleNamespace(cookies={"view_cookie": cookie}))
     monkeypatch.setattr(dataset_services.uuid, "uuid4", lambda: "generated")
 
@@ -818,7 +820,7 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
         authors=[Author(name="Ada")],
     )
     created = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    dataset = BaseDataSet(id=42, ds_meta_data=metadata, created_at=created)
+    dataset = UvlDataSet(id=42, ds_meta_data=metadata, created_at=created)
     monkeypatch.setattr(BaseDataSet, "get_download_count", lambda self: 3)
     monkeypatch.setattr(BaseDataSet, "get_view_count", lambda self: 5)
     monkeypatch.setenv("DOMAIN", "example.test")
@@ -841,7 +843,7 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
 def test_delete_dataset_removes_and_commits_model(monkeypatch):
     db = Mock()
     monkeypatch.setattr(dataset_models, "db", db)
-    dataset = BaseDataSet(id=42)
+    dataset = UvlDataSet(id=42)
 
     dataset.delete()
 
@@ -850,9 +852,7 @@ def test_delete_dataset_removes_and_commits_model(monkeypatch):
 
 
 def test_dataset_model_representations_identify_metrics_and_records():
-    assert repr(dataset_models.DSMetrics(number_of_models="5", number_of_features="50")) == (
-        "DSMetrics<models=5, features=50>"
-    )
+    assert repr(UvlMetrics(number_of_models="5", number_of_features="50")) == ("UvlMetrics<models=5, features=50>")
     assert "cookie=downloaded" in repr(
         dataset_models.DSDownloadRecord(id=2, dataset_id=42, download_cookie="downloaded")
     )
@@ -968,7 +968,7 @@ def test_view_repository_uses_same_identity_for_lookup_and_creation(monkeypatch,
     monkeypatch.setattr(dataset_repositories, "current_user", user)
     create = Mock()
     monkeypatch.setattr(repository, "create", create)
-    dataset = BaseDataSet(id=42)
+    dataset = UvlDataSet(id=42)
     identity = {"user_id": 7 if authenticated else None, "dataset_id": 42, "view_cookie": "cookie"}
 
     assert repository.the_record_exists(dataset, "cookie") is query.filter_by.return_value.first.return_value
@@ -981,7 +981,7 @@ def test_view_repository_uses_same_identity_for_lookup_and_creation(monkeypatch,
 
 @pytest.mark.parametrize("users_exist", [False, True])
 def test_dataset_seeder_links_files_models_and_owners(monkeypatch, tmp_path, users_exist):
-    seeder = seeders.DataSetSeeder()
+    seeder = seeders.UvlDataSetSeeder()
     query = Mock()
     users = [SimpleNamespace(id=7), SimpleNamespace(id=8)] if users_exist else [None, None]
     query.filter_by.return_value.first.side_effect = users
@@ -1003,7 +1003,7 @@ def test_dataset_seeder_links_files_models_and_owners(monkeypatch, tmp_path, use
         assert batches == []
         return
 
-    examples = tmp_path / "app" / "features" / "dataset" / "uvl_examples"
+    examples = tmp_path / "app" / "features" / "uvl" / "examples"
     examples.mkdir(parents=True)
     for index in range(1, 13):
         (examples / f"file{index}.uvl").write_bytes(str(index).encode())
@@ -1014,7 +1014,7 @@ def test_dataset_seeder_links_files_models_and_owners(monkeypatch, tmp_path, use
     assert [dataset.user_id for dataset in datasets] == [7, 8, 7, 8]
     assert [dataset.ds_meta_data_id for dataset in datasets] == [entry.id for entry in metadata]
     assert [author.ds_meta_data_id for author in authors] == [entry.id for entry in metadata]
-    assert all(entry.ds_metrics_id == metrics[0].id for entry in metadata)
+    assert all(entry.uvl_metrics_id == metrics[0].id for entry in datasets)
     assert [model.fm_meta_data_id for model in feature_models] == [entry.id for entry in model_metadata]
     assert [author.fm_meta_data_id for author in model_authors] == [entry.id for entry in model_metadata]
     assert len(files) == 12

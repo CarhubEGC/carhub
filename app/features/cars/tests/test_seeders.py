@@ -1,9 +1,10 @@
 import pytest
 
 from app.features.auth.seeders import AuthSeeder
+from app.features.cars.models import CarDataSet
 from app.features.cars.seeders import SAMPLE_CAR_CSV, SAMPLE_CAR_DOI, CarDataSetSeeder
 from app.features.cars.services import csv_path
-from app.features.dataset.models import CarDataSet, DSMetaData
+from app.features.dataset.models import DSMetaData
 from app.features.explore.repositories import ExploreRepository
 
 pytestmark = pytest.mark.integration

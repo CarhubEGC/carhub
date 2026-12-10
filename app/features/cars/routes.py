@@ -3,8 +3,8 @@ from flask_login import current_user, login_required
 
 from app.features.cars import cars_bp
 from app.features.cars.forms import CarDataSetEditForm, CarDataSetForm
+from app.features.cars.models import CarDataSet
 from app.features.cars.services import CSV_COLUMNS, MAX_CSV_BYTES, CarDataSetService, csv_path
-from app.features.dataset.models import CarDataSet
 from app.features.dataset.routes import edit_metadata, record_dataset_download
 
 service = CarDataSetService()

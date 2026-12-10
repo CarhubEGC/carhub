@@ -4,10 +4,10 @@ import os
 import shutil
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import UvlDataSet
 from app.features.dataset.services import DataSetService
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
+from app.features.uvl.models import UvlDataSet
 
 logger = logging.getLogger(__name__)
 
@@ -72,12 +72,12 @@ class UvlDataSetService(DataSetService):
         return dataset
 
     def save_temp_file(self, file, current_user) -> dict:
-        """Persist an uploaded UVL or CSV file under the current user's temp folder.
+        """Persist an uploaded UVL file under the current user's temp folder.
 
         Disambiguates collisions by appending ``" (n)"`` until the name is
         free. Returns a result dict the route turns into JSON.
         """
-        if not file or (not file.filename.endswith(".uvl") and not file.filename.endswith(".csv")):
+        if not file or not file.filename.endswith(".uvl"):
             return {"status": "error", "code": 400, "message": "No valid file"}
 
         temp_folder = current_user.temp_folder()

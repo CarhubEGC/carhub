@@ -44,7 +44,7 @@ Si el puerto 8080 está ocupado, añade `CARHUB_PORT=8081` al `.env`, cambia `DO
 ## 4. Comprobar la subida de un UVL
 
 1. Crea una cuenta desde **Sign up** e inicia sesión.
-2. En **Upload dataset**, sube un UVL, por ejemplo [`file1.uvl`](../app/features/dataset/uvl_examples/file1.uvl), y completa los campos del formulario.
+2. En **Upload dataset**, sube un UVL, por ejemplo [`file1.uvl`](../app/features/uvl/examples/file1.uvl), y completa los campos del formulario.
 3. En **My datasets**, comprueba que aparece como sincronizado con un DOI como `10.5072/fakenodo.1`. Desde la página del dataset, usa **Check** para verificar que CarHub puede leer y validar el UVL.
 
 ## 5. Consultar logs y detener el entorno

@@ -16,10 +16,11 @@ from bs4 import BeautifulSoup
 from flask import Flask
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, PublicationType, UvlDataSet
+from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
+from app.features.uvl.models import UvlDataSet
 from fakenodo.database import DepositionService, deposits
 from fakenodo.routes import create_depositions_blueprint
 
@@ -437,13 +438,14 @@ def test_upload_uvl_dataset_persists_file_and_metadata(test_client, monkeypatch,
         assert archive.read(f"dataset_{dataset_id}/model.uvl") == content
 
 
-def test_temp_file_upload_rejects_anything_that_is_not_uvl(test_client, monkeypatch, tmp_path):
+@pytest.mark.parametrize("filename", ["notes.txt", "cars.csv"])
+def test_temp_file_upload_rejects_anything_that_is_not_uvl(test_client, monkeypatch, tmp_path, filename):
     monkeypatch.chdir(tmp_path)
     _signup(test_client)
 
     response = test_client.post(
         "/dataset/file/upload",
-        data={"file": (io.BytesIO(b"not a model"), "notes.txt")},
+        data={"file": (io.BytesIO(b"not a model"), filename)},
         content_type="multipart/form-data",
     )
 

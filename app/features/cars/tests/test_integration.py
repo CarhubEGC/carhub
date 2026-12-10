@@ -9,9 +9,10 @@ from bs4 import BeautifulSoup
 from flask import Flask
 from sqlalchemy import select
 
+from app.features.cars.models import CarDataSet
 from app.features.cars.services import csv_path
 from app.features.cars.tests import CSV, CSV_HEADER, CSV_ROW
-from app.features.dataset.models import BaseDataSet, CarDataSet, DSMetaData
+from app.features.dataset.models import BaseDataSet, DSMetaData
 from fakenodo.database import DepositionService, deposits
 from fakenodo.routes import create_depositions_blueprint
 
@@ -106,7 +107,7 @@ def test_upload_publishes_original_csv_to_fakenodo_and_serves_downloads(test_cli
     with test_client.application.app_context():
         dataset = BaseDataSet.query.one()
         assert isinstance(dataset, CarDataSet)
-        assert dataset.feature_models == []
+        assert not hasattr(dataset, "feature_models")
         assert dataset.get_files_count() == 1
         assert dataset.get_file_total_size() == len(CSV)
         dataset_id = dataset.id

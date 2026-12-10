@@ -10,8 +10,8 @@ from unicodedata import normalize
 
 from werkzeug.utils import secure_filename
 
-from app.features.cars.models import CarCsvFile
-from app.features.dataset.models import CarDataSet, DataSetType
+from app.features.cars.models import CarCsvFile, CarDataSet
+from app.features.dataset.models import DataSetType
 from app.features.dataset.services import DataSetService
 
 MAX_CSV_BYTES = 10 * 1024 * 1024

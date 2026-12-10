@@ -7,7 +7,7 @@ from flask_login import AnonymousUserMixin
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
+from app.features.dataset.models import DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.services import (
@@ -15,6 +15,7 @@ from app.features.hubfile.services import (
     HubfileService,
     HubfileViewRecordService,
 )
+from app.features.uvl.models import UvlDataSet
 
 pytestmark = pytest.mark.service
 
@@ -33,7 +34,7 @@ def _make_hubfile(email="owner@example.com", name="model.uvl", size=2048):
     db.session.add(meta)
     db.session.flush()
 
-    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta.id)
+    dataset = UvlDataSet(user_id=user.id, ds_meta_data_id=meta.id)
     db.session.add(dataset)
     db.session.flush()
 

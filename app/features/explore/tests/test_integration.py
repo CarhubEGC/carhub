@@ -6,8 +6,9 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, BaseDataSet, DSMetaData, DSMetrics, PublicationType
+from app.features.dataset.models import Author, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
+from app.features.uvl.models import UvlDataSet, UvlMetrics
 
 pytestmark = pytest.mark.integration
 
@@ -30,12 +31,16 @@ def _make_dataset(title, description, author_name, tags, created_at, publication
         publication_date=created_at.date(),
         dataset_doi="10.1234/default",
         tags=tags,
-        ds_metrics=DSMetrics(number_of_models=str(models), number_of_features=str(features)),
     )
     db.session.add(ds_meta_data)
     db.session.flush()
     db.session.add(Author(name=author_name, affiliation="Some University", ds_meta_data_id=ds_meta_data.id))
-    dataset = BaseDataSet(user_id=_owner().id, ds_meta_data_id=ds_meta_data.id, created_at=created_at)
+    dataset = UvlDataSet(
+        uvl_metrics=UvlMetrics(number_of_models=str(models), number_of_features=str(features)),
+        user_id=_owner().id,
+        ds_meta_data_id=ds_meta_data.id,
+        created_at=created_at,
+    )
     db.session.add(dataset)
     db.session.flush()
     for model_index in range(models):

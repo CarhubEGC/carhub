@@ -9,13 +9,11 @@ from sqlalchemy import desc
 from app.features.dataset.models import (
     Author,
     BaseDataSet,
-    CarDataSet,
     DataSetType,
     DOIMapping,
     DSDownloadRecord,
     DSMetaData,
     DSViewRecord,
-    UvlDataSet,
 )
 
 logger = logging.getLogger(__name__)
@@ -73,7 +71,7 @@ class DataSetRepository(BaseRepository):
         super().__init__(BaseDataSet)
 
     def create(self, commit: bool = True, *, dataset_type: DataSetType = DataSetType.UVL, **kwargs) -> BaseDataSet:
-        model = {DataSetType.UVL: UvlDataSet, DataSetType.CAR: CarDataSet}[dataset_type]
+        model = self.model.__mapper__.polymorphic_map[dataset_type.value].class_
         return BaseRepository(model).create(commit=commit, **kwargs)
 
     def get_synchronized(self, current_user_id: int) -> BaseDataSet:
