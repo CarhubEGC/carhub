@@ -82,7 +82,9 @@ class DataSetService(BaseService):
         new_authors = form.get_authors()
 
         changes = {}
-        for field in ("title", "description", "tags"):
+        for field in ("title", "description", "tags", "publication_doi"):
+            if field not in values:
+                continue
             previous = getattr(metadata, field)
             if (previous or "") != (values[field] or ""):
                 changes[field] = {"before": previous, "after": values[field]}
@@ -127,6 +129,7 @@ class DataSetService(BaseService):
             for author in form.get_authors()
         ]
         tags = values["tags"]
+        publication_doi = values.get("publication_doi", dataset.ds_meta_data.publication_doi)
         zenodo_metadata = {
             "title": values["title"],
             "upload_type": "dataset" if publication_type.value == "none" else "publication",
@@ -135,9 +138,7 @@ class DataSetService(BaseService):
             "creators": creators,
             "keywords": ["uvlhub"] if not tags else tags.split(", ") + ["uvlhub"],
             "related_identifiers": (
-                [{"identifier": dataset.ds_meta_data.publication_doi, "relation": "isSupplementTo"}]
-                if dataset.ds_meta_data.publication_doi
-                else []
+                [{"identifier": publication_doi, "relation": "isSupplementTo"}] if publication_doi else []
             ),
             "access_right": "open",
             "license": "CC-BY-4.0",

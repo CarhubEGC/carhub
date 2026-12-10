@@ -154,9 +154,16 @@ def test_published_car_metadata_edit_preserves_doi_file_and_history(test_client,
 
     assert test_client.get(f"/dataset/{dataset_id}/edit").status_code == 200
     assert test_client.get(f"/uvl/{dataset_id}/edit").status_code == 404
+    related = "https://doi.org/10.1234/car-study"
     edited = test_client.post(
         f"/cars/{dataset_id}/edit",
-        data={"title": "Updated cars", "desc": "Sample vehicles", "tags": "cars", "authors-0-name": "Test, Ana"},
+        data={
+            "title": "Updated cars",
+            "desc": "Sample vehicles",
+            "tags": "cars",
+            "authors-0-name": "Test, Ana",
+            "publication_doi": related,
+        },
         follow_redirects=True,
     )
 
@@ -172,11 +179,15 @@ def test_published_car_metadata_edit_preserves_doi_file_and_history(test_client,
         assert dataset.ds_meta_data.version == "v1.1"
         [revision] = dataset.revisions
         assert revision.editor_id == dataset.user_id
-        assert revision.changes == {"title": {"before": "Used cars", "after": "Updated cars"}}
+        assert revision.changes == {
+            "title": {"before": "Used cars", "after": "Updated cars"},
+            "publication_doi": {"before": None, "after": related},
+        }
 
     record = fake_client.get(f"/api/deposit/depositions/{deposition_id}").json
     assert record["doi"] == doi
     assert record["metadata"]["title"] == "Updated cars"
+    assert record["metadata"]["related_identifiers"] == [{"identifier": related, "relation": "isSupplementTo"}]
     with store.engine.connect() as conn:
         assert conn.scalar(select(deposits.c.files).where(deposits.c.id == deposition_id)) == original_remote_files
     assert test_client.get(f"/cars/{dataset_id}/csv").data == CSV

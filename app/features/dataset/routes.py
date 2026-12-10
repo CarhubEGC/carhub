@@ -49,6 +49,7 @@ def edit_metadata(dataset, form_class, service):
                 "title": dataset.ds_meta_data.title,
                 "desc": dataset.ds_meta_data.description,
                 "tags": dataset.ds_meta_data.tags,
+                "publication_doi": dataset.ds_meta_data.publication_doi,
                 "authors": [
                     {
                         "name": author.name,

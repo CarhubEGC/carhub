@@ -22,7 +22,7 @@
             </div>
         </div>
         {% endif %}
-        <p>Changes update the existing Zenodo record. The dataset DOI, publication type, related publication, and uploaded files are not changed.</p>
+        <p>Changes update the metadata on the existing Zenodo record.</p>
 
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% for category, message in messages %}
@@ -65,6 +65,11 @@
                 {{ form.tags.label(class="form-label") }}
                 {{ form.tags(class="form-control") }}
                 {% for error in form.tags.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
+            </div>
+            <div class="mb-3">
+                {{ form.publication_doi.label(class="form-label") }}
+                {{ form.publication_doi(class="form-control") }}
+                {% for error in form.publication_doi.errors %}<div class="text-danger">{{ error }}</div>{% endfor %}
             </div>
 
             <fieldset class="mb-4">

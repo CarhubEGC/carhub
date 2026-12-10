@@ -223,6 +223,7 @@ def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(tes
     with test_client.application.app_context():
         dataset = _make_dataset(user_id, title="Published dataset", doi=published.json["doi"])
         dataset.ds_meta_data.deposition_id = deposition_id
+        dataset.ds_meta_data.publication_doi = "https://doi.org/10.1234/old-related"
         hubfile = _attach_file(dataset)
         DataSetRepository().session.commit()
         dataset_id = dataset.id
@@ -234,6 +235,7 @@ def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(tes
             "title": "Edited published dataset",
             "desc": "Updated description",
             "tags": "new-tag",
+            "publication_doi": "",
             "authors-0-name": "Dataset author",
         },
         follow_redirects=True,
@@ -255,6 +257,7 @@ def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(tes
             "title": {"before": "Published dataset", "after": "Edited published dataset"},
             "description": {"before": "Description for Published dataset", "after": "Updated description"},
             "tags": {"before": "tag1,tag2", "after": "new-tag"},
+            "publication_doi": {"before": "https://doi.org/10.1234/old-related", "after": None},
             "authors": {
                 "before": [],
                 "after": [{"name": "Dataset author", "affiliation": None, "orcid": None}],
@@ -269,6 +272,7 @@ def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(tes
     assert after_record["metadata"]["description"] == "Updated description"
     assert after_record["metadata"]["creators"] == [{"name": "Dataset author"}]
     assert after_record["metadata"]["keywords"] == ["new-tag", "uvlhub"]
+    assert after_record["metadata"]["related_identifiers"] == []
     assert api_calls == [
         ("POST", f"{record_url}/actions/edit"),
         ("PUT", record_url),

@@ -10,7 +10,7 @@ from zipfile import ZipFile
 import pytest
 from flask import Flask
 from sqlalchemy import column
-from werkzeug.datastructures import FileStorage
+from werkzeug.datastructures import FileStorage, MultiDict
 from werkzeug.exceptions import Forbidden, NotFound
 
 from app.features.dataset import models as dataset_models
@@ -335,6 +335,29 @@ def test_dataset_forms_extract_metadata_and_authors():
     assert create_form.get_authors() == edit_form.get_authors() == [author_data]
 
 
+@pytest.mark.parametrize(
+    "submitted, stored, valid",
+    [
+        (" 10.1234/related ", "10.1234/related", True),
+        ("https://doi.org/10.1234/related", "https://doi.org/10.1234/related", True),
+        ("", None, True),
+        ("javascript://example.org/related", None, False),
+        ("not-a-doi", None, False),
+    ],
+)
+def test_related_publication_accepts_doi_or_http_url(submitted, stored, valid):
+    with Flask(__name__).app_context():
+        form = DataSetEditForm(
+            MultiDict({"title": "Cars", "desc": "Description", "authors-0-name": "Ada", "publication_doi": submitted}),
+            meta={"csrf": False},
+        )
+        assert form.validate() is valid
+        if valid:
+            assert form.get_dsmetadata()["publication_doi"] == stored
+        else:
+            assert form.publication_doi.errors
+
+
 def test_feature_model_form_maps_filename_version_and_authors():
     app = Flask(__name__)
     author_data = {"name": "Ada", "affiliation": None, "orcid": None}
@@ -477,6 +500,7 @@ def test_edit_dataset_enforces_ownership_and_reports_sync_outcome(dataset_route,
         description="Description",
         tags="cars",
         authors=[author],
+        publication_doi="https://doi.org/10.1234/related",
         dataset_doi="10.5072/example" if synced else None,
         deposition_id=13 if synced else None,
     )
@@ -500,6 +524,7 @@ def test_edit_dataset_enforces_ownership_and_reports_sync_outcome(dataset_route,
                 "title": "Old",
                 "desc": "Description",
                 "tags": "cars",
+                "publication_doi": metadata.publication_doi,
                 "authors": [vars(author)],
             }
         )
