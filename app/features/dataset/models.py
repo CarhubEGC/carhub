@@ -86,7 +86,7 @@ class BaseDataSet(db.Model):
     feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
     revisions = db.relationship("DataSetRevision", order_by="DataSetRevision.id.desc()", cascade="all, delete")
 
-    type = db.Column("type", SQLAlchemyEnum(DataSetType), nullable=False)
+    type = db.Column(db.String(120), nullable=False)
 
     __mapper_args__ = {
         "polymorphic_on": "type",
@@ -166,18 +166,14 @@ class BaseDataSet(db.Model):
 
 
 class UvlDataSet(BaseDataSet):
-    uvl_test = db.Column("uvl_test", db.String(120))
     __mapper_args__ = {
-        "polymorphic_on": "type",
-        "polymorphic_identity": "uvl_data_set",
+        "polymorphic_identity": DataSetType.UVL.value,
     }
 
 
 class CarDataSet(BaseDataSet):
-    car_test = db.Column("car_test", db.String(120))
     __mapper_args__ = {
-        "polymorphic_on": "type",
-        "polymorphic_identity": "car_data_set",
+        "polymorphic_identity": DataSetType.CAR.value,
     }
 
 

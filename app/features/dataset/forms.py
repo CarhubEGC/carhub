@@ -2,7 +2,7 @@ from flask_wtf import FlaskForm
 from wtforms import FieldList, FormField, SelectField, StringField, SubmitField, TextAreaField
 from wtforms.validators import URL, DataRequired, Optional
 
-from app.features.dataset.models import PublicationType, DataSetType
+from app.features.dataset.models import DataSetType, PublicationType
 
 
 class AuthorForm(FlaskForm):
@@ -45,9 +45,9 @@ class FeatureModelForm(FlaskForm):
     def get_fmmetadata(self):
         return {
             "data_set_filename": self.data_set_filename.data,
-            "title": self.title.data,
-            "description": self.desc.data,
-            "publication_type": self.publication_type.data,
+            "title": self.title.data or "",
+            "description": self.desc.data or "",
+            "publication_type": PublicationType(self.publication_type.data or PublicationType.NONE.value),
             "publication_doi": self.publication_doi.data,
             "tags": self.tags.data,
             "uvl_version": self.version.data,
@@ -69,9 +69,9 @@ class DataSetForm(FlaskForm):
     feature_models = FieldList(FormField(FeatureModelForm), min_entries=1)
 
     type = SelectField(
-            "Type",
-            choices=[(t.value, t.name.replace("_", " ").title()) for t in DataSetType],
-            validators=[DataRequired()],
+        "Type",
+        choices=[(t.value, t.name.replace("_", " ").title()) for t in DataSetType],
+        validators=[DataRequired()],
     )
 
     submit = SubmitField("Submit")

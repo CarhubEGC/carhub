@@ -178,7 +178,7 @@ def test_update_metadata_rolls_back_and_propagates_commit_failure(metadata_edit)
     session.rollback.assert_called_once_with()
 
 
-def test_save_temp_uvl_preserves_existing_uploads(tmp_path):
+def test_save_temp_file_preserves_existing_uploads(tmp_path):
     user = SimpleNamespace(temp_folder=lambda: str(tmp_path))
     for filename in ("model.uvl", "model (1).uvl"):
         (tmp_path / filename).write_bytes(b"existing")
@@ -192,7 +192,7 @@ def test_save_temp_uvl_preserves_existing_uploads(tmp_path):
     assert (tmp_path / "model (1).uvl").read_bytes() == b"existing"
 
 
-def test_save_temp_uvl_rejects_other_extensions(tmp_path):
+def test_save_temp_file_rejects_other_extensions(tmp_path):
     user = SimpleNamespace(temp_folder=Mock(return_value=str(tmp_path)))
     upload = FileStorage(stream=BytesIO(b"data"), filename="model.txt")
 
@@ -200,7 +200,7 @@ def test_save_temp_uvl_rejects_other_extensions(tmp_path):
     user.temp_folder.assert_not_called()
 
 
-def test_save_temp_uvl_reports_write_failure(tmp_path):
+def test_save_temp_file_reports_write_failure(tmp_path):
     user = SimpleNamespace(temp_folder=lambda: str(tmp_path))
     upload = SimpleNamespace(filename="model.uvl", save=Mock(side_effect=OSError("disk full")))
 
@@ -337,9 +337,9 @@ def test_feature_model_form_maps_filename_version_and_authors():
 
     assert form.get_fmmetadata() == {
         "data_set_filename": "model.uvl",
-        "title": None,
-        "description": None,
-        "publication_type": None,
+        "title": "",
+        "description": "",
+        "publication_type": PublicationType.NONE,
         "publication_doi": None,
         "tags": None,
         "uvl_version": "1.2",
@@ -539,13 +539,13 @@ def test_upload_file_returns_filename_only_after_success(dataset_route, filename
     result = {"message": "Uploaded" if filename else "Invalid file", "code": 200 if filename else 400}
     if filename:
         result["filename"] = filename
-    service.save_temp_uvl.return_value = result
+    service.save_temp_file.return_value = result
 
     assert routes.upload.__wrapped__() == (
         {key: value for key, value in result.items() if key != "code"},
         result["code"],
     )
-    service.save_temp_uvl.assert_called_once_with(file, user)
+    service.save_temp_file.assert_called_once_with(file, user)
 
 
 def test_delete_file_forwards_filename_and_service_error(dataset_route):
@@ -784,6 +784,8 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
     )
     created = datetime(2026, 1, 1, tzinfo=timezone.utc)
     dataset = BaseDataSet(id=42, ds_meta_data=metadata, created_at=created)
+    monkeypatch.setattr(BaseDataSet, "get_download_count", lambda self: 3)
+    monkeypatch.setattr(BaseDataSet, "get_view_count", lambda self: 5)
     monkeypatch.setenv("DOMAIN", "example.test")
     with Flask(__name__).test_request_context(base_url="https://example.test"):
         result = dataset.to_dict()
@@ -794,6 +796,8 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
     assert result["authors"] == [{"name": "Ada", "affiliation": None, "orcid": None}]
     assert result["tags"] == ["cars", "models"]
     assert result["download"] == "https://example.test/dataset/download/42"
+    assert result["downloads"] == 3
+    assert result["views"] == 5
     assert result["url"] == "http://example.test/doi/10.5072/example"
     assert result["created_at_timestamp"] == int(created.timestamp())
     assert result["total_size_in_human_format"] == "0 bytes"

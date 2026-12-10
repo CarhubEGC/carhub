@@ -9,13 +9,14 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from types import SimpleNamespace
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 import pytest
 from bs4 import BeautifulSoup
 from flask import Flask
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import BaseDataSet, DataSetRevision, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
@@ -373,6 +374,44 @@ def test_upload_dataset_rejects_a_form_that_fails_validation(test_client):
     assert "desc" in errors
 
 
+def test_upload_uvl_dataset_persists_file_and_metadata(test_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr("app.features.zenodo.services.ZenodoService.create_new_deposition", lambda *_: {})
+    _signup(test_client)
+    content = b"features\n    Root\n"
+    temporary = test_client.post("/dataset/file/upload", data={"file": (io.BytesIO(content), "model.uvl")})
+    assert temporary.status_code == 200
+
+    response = test_client.post(
+        "/dataset/upload",
+        data={
+            "title": "New UVL dataset",
+            "desc": "Description",
+            "type": "uvl_data_set",
+            "publication_type": "other",
+            "feature_models-0-data_set_filename": temporary.json["filename"],
+            "feature_models-0-publication_type": "article",
+            "feature_models-0-version": "1.2",
+        },
+    )
+
+    assert response.status_code == 200, response.json
+    with test_client.application.app_context():
+        dataset = BaseDataSet.query.one()
+        dataset_id = dataset.id
+        feature_model = dataset.feature_models[0]
+        assert feature_model.fm_meta_data.publication_type is PublicationType.JOURNAL_ARTICLE
+        assert feature_model.fm_meta_data.uvl_version == "1.2"
+        path = tmp_path / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}" / "model.uvl"
+        assert path.read_bytes() == content
+
+    download = test_client.get(f"/dataset/download/{dataset_id}")
+    assert download.status_code == 200
+    with ZipFile(io.BytesIO(download.data)) as archive:
+        assert archive.read(f"dataset_{dataset_id}/model.uvl") == content
+
+
 def test_temp_file_upload_rejects_anything_that_is_not_uvl(test_client, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     _signup(test_client)
@@ -440,7 +479,10 @@ def test_dataset_download_counter_counts_every_request_and_is_exposed(test_clien
     user_id = _signup(test_client)
     doi = "10.1234/statistics"
     with test_client.application.app_context():
-        dataset_id = _make_dataset(user_id, title="Counted dataset", doi=doi).id
+        dataset = _make_dataset(user_id, title="Counted dataset", doi=doi)
+        dataset.ds_meta_data.authors.append(Author(name="Olivia Owner"))
+        _attach_file(dataset)
+        dataset_id = dataset.id
 
     archive_name = f"dataset_{dataset_id}.zip"
     (tmp_path / archive_name).write_bytes(b"archive")

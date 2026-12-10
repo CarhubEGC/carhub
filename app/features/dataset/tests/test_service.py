@@ -142,7 +142,7 @@ def test_create_cookie_registers_a_single_view_per_cookie(test_app, clean_databa
             assert service.count() == 2
 
 
-def test_save_temp_uvl_rejects_files_that_are_not_uvl(test_app, clean_database, monkeypatch, tmp_path):
+def test_save_temp_file_rejects_unsupported_extensions(test_app, clean_database, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     with test_app.app_context():
         owner = _make_user("owner@example.com")
@@ -154,7 +154,7 @@ def test_save_temp_uvl_rejects_files_that_are_not_uvl(test_app, clean_database, 
         assert not os.path.isdir(owner.temp_folder())
 
 
-def test_save_temp_uvl_disambiguates_repeated_filenames(test_app, clean_database, monkeypatch, tmp_path):
+def test_save_temp_file_disambiguates_repeated_filenames(test_app, clean_database, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     with test_app.app_context():
         owner = _make_user("owner@example.com")
@@ -195,7 +195,7 @@ def test_build_download_archive_zips_the_dataset_upload_folder(test_app, clean_d
         dataset = _make_dataset(owner, title="Zippable")
         source_dir = tmp_path / "uploads" / f"user_{owner.id}" / f"dataset_{dataset.id}"
         source_dir.mkdir(parents=True)
-        (source_dir / "file1.uvl").write_text("features\n\tRoot\n")
+        (source_dir / "file1.uvl").write_bytes(b"features\n\tRoot\n")
 
         tmp_dir, zip_name = DataSetService().build_download_archive(dataset)
 

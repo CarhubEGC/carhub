@@ -81,7 +81,9 @@ class DataSetRepository(BaseRepository):
     def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> BaseDataSet:
         return (
             self.model.query.join(DSMetaData)
-            .filter(BaseDataSet.user_id == current_user_id, BaseDataSet.id == dataset_id, DSMetaData.dataset_doi.is_(None))
+            .filter(
+                BaseDataSet.user_id == current_user_id, BaseDataSet.id == dataset_id, DSMetaData.dataset_doi.is_(None)
+            )
             .first()
         )
 

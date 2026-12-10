@@ -1,4 +1,4 @@
-from splent_framework.resources.generic_resource import create_resource
+from splent_framework.resources.generic_resource import GenericResource
 from splent_framework.serialisers.serializer import Serializer
 
 from app.features.dataset.models import BaseDataSet
@@ -18,7 +18,11 @@ dataset_fields = {
 
 dataset_serializer = Serializer(dataset_fields, related_serializers={"files": file_serializer})
 
-DataSetResource = create_resource(BaseDataSet, dataset_serializer)
+
+class DataSetResource(GenericResource):
+    def __init__(self):
+        super().__init__(BaseDataSet, dataset_serializer)
+        self.model_name = "DataSet"
 
 
 def init_blueprint_api(api):

@@ -198,7 +198,7 @@ def test_upload_file_posts_the_uvl_file_to_the_deposition(test_app, clean_databa
 
         file_dir = tmp_path / f"user_{user.id}" / f"dataset_{dataset.id}"
         file_dir.mkdir(parents=True)
-        (file_dir / "model.uvl").write_text("features\n    Root\n")
+        (file_dir / "model.uvl").write_bytes(b"features\n    Root\n")
 
         monkeypatch.setattr("app.features.zenodo.services.uploads_folder_name", lambda: str(tmp_path))
         service = ZenodoService()
