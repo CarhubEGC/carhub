@@ -19,10 +19,13 @@ from app.features.dataset import routes, seeders
 from app.features.dataset import services as dataset_services
 from app.features.dataset.forms import DataSetEditForm
 from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
-from app.features.dataset.services import DataSetService, SizeService, calculate_checksum_and_size
+from app.features.dataset.services import DataSetService, SizeService
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
+from app.features.uvl import routes as uvl_routes
+from app.features.uvl import services as uvl_services
 from app.features.uvl.forms import DataSetForm, FeatureModelForm
+from app.features.uvl.services import UvlDataSetService, calculate_checksum_and_size
 from app.features.zenodo import services as zenodo_services
 
 pytestmark = pytest.mark.unit
@@ -187,7 +190,7 @@ def test_save_temp_file_preserves_existing_uploads(tmp_path):
         (tmp_path / filename).write_bytes(b"existing")
     upload = FileStorage(stream=BytesIO(b"new"), filename="model.uvl")
 
-    result = DataSetService().save_temp_file(upload, user)
+    result = UvlDataSetService().save_temp_file(upload, user)
 
     assert (result["status"], result["code"], result["filename"]) == ("ok", 200, "model (2).uvl")
     assert (tmp_path / "model (2).uvl").read_bytes() == b"new"
@@ -199,7 +202,7 @@ def test_save_temp_file_rejects_other_extensions(tmp_path):
     user = SimpleNamespace(temp_folder=Mock(return_value=str(tmp_path)))
     upload = FileStorage(stream=BytesIO(b"data"), filename="model.txt")
 
-    assert DataSetService().save_temp_file(upload, user)["code"] == 400
+    assert UvlDataSetService().save_temp_file(upload, user)["code"] == 400
     user.temp_folder.assert_not_called()
 
 
@@ -207,7 +210,7 @@ def test_save_temp_file_reports_write_failure(tmp_path):
     user = SimpleNamespace(temp_folder=lambda: str(tmp_path))
     upload = SimpleNamespace(filename="model.uvl", save=Mock(side_effect=OSError("disk full")))
 
-    assert DataSetService().save_temp_file(upload, user) == {
+    assert UvlDataSetService().save_temp_file(upload, user) == {
         "status": "error",
         "code": 500,
         "message": "disk full",
@@ -220,7 +223,7 @@ def test_delete_temp_file_only_removes_an_existing_upload(tmp_path, filename, ex
     model = tmp_path / "model.uvl"
     model.write_bytes(b"features\n\tRoot\n")
 
-    assert DataSetService().delete_temp_file(filename, user)["code"] == expected_code
+    assert UvlDataSetService().delete_temp_file(filename, user)["code"] == expected_code
     assert model.exists() is (expected_code != 200)
 
 
@@ -244,7 +247,7 @@ def test_build_download_archive_preserves_relative_paths(tmp_path, monkeypatch):
 
 @pytest.fixture
 def dataset_upload(monkeypatch, tmp_path):
-    service = DataSetService()
+    service = UvlDataSetService()
     dataset = SimpleNamespace(ds_meta_data_id=42, feature_models=[object(), object()])
     zenodo = Mock()
     zenodo.create_new_deposition.return_value = {"id": 71, "conceptrecid": "70"}
@@ -409,9 +412,9 @@ def test_move_feature_models_moves_only_dataset_files(monkeypatch, tmp_path):
     model = SimpleNamespace(fm_meta_data=SimpleNamespace(data_set_filename="model.uvl"))
     dataset = SimpleNamespace(id=42, feature_models=[model])
     monkeypatch.setenv("WORKING_DIR", str(tmp_path))
-    monkeypatch.setattr(dataset_services.AuthenticationService, "get_authenticated_user", lambda self: user)
+    monkeypatch.setattr(uvl_services.AuthenticationService, "get_authenticated_user", lambda self: user)
 
-    DataSetService().move_feature_models(dataset)
+    UvlDataSetService().move_feature_models(dataset)
 
     assert (tmp_path / "uploads" / "user_7" / "dataset_42" / "model.uvl").read_bytes() == b"features"
     assert not (temp / "model.uvl").exists()
@@ -425,12 +428,15 @@ def dataset_route(monkeypatch):
     user = SimpleNamespace(id=7)
     request = Mock(method="GET", cookies={}, files={})
     monkeypatch.setattr(routes, "dataset_service", service)
-    monkeypatch.setattr(routes, "DataSetForm", Mock(return_value=form))
-    monkeypatch.setattr(routes, "DataSetEditForm", Mock(return_value=form))
+    monkeypatch.setattr(uvl_routes, "service", service)
+    monkeypatch.setattr(uvl_routes, "DataSetForm", Mock(return_value=form))
+    monkeypatch.setattr(uvl_routes, "current_user", user)
+    monkeypatch.setattr(uvl_routes, "request", request)
+    monkeypatch.setattr(uvl_routes, "render_template", Mock())
+    monkeypatch.setattr(uvl_routes, "jsonify", lambda data: data)
     monkeypatch.setattr(routes, "current_user", user)
     monkeypatch.setattr(routes, "request", request)
     monkeypatch.setattr(routes, "render_template", Mock())
-    monkeypatch.setattr(routes, "jsonify", lambda data: data)
     monkeypatch.setattr(routes, "url_for", Mock(side_effect=lambda endpoint, **kwargs: endpoint))
     monkeypatch.setattr(routes, "redirect", Mock(side_effect=lambda url, **kwargs: url))
     monkeypatch.setattr(routes, "flash", Mock())
@@ -440,8 +446,8 @@ def dataset_route(monkeypatch):
 
 def test_create_dataset_renders_upload_form(dataset_route):
     _, form, _, _ = dataset_route
-    assert routes.create_dataset.__wrapped__() is routes.render_template.return_value
-    routes.render_template.assert_called_once_with("dataset/upload_dataset.html", form=form)
+    assert uvl_routes.create_dataset.__wrapped__() is uvl_routes.render_template.return_value
+    uvl_routes.render_template.assert_called_once_with("uvl/upload_dataset.html", form=form)
 
 
 @pytest.mark.parametrize("valid", [False, True])
@@ -451,7 +457,7 @@ def test_upload_dataset_checks_form_before_calling_service(dataset_route, valid)
     form.errors = {"title": ["Required"]}
     service.upload_dataset.return_value = {"message": "Partial success", "code": 200}
 
-    result = routes.upload_dataset.__wrapped__()
+    result = uvl_routes.upload_dataset.__wrapped__()
 
     if valid:
         assert result == ({"message": "Partial success"}, 200)
@@ -475,21 +481,21 @@ def test_edit_dataset_enforces_ownership_and_reports_sync_outcome(dataset_route,
         deposition_id=13 if synced else None,
     )
     dataset = SimpleNamespace(id=42, user_id=8 if state == "forbidden" else user.id, ds_meta_data=metadata)
-    service.get_or_404.return_value = dataset
+    form_class = Mock(return_value=form)
     request.method = "GET" if state == "get" else "POST"
     form.validate_on_submit.return_value = state != "invalid"
     if state == "sync-failed":
         service.update_deposition_metadata.side_effect = ConnectionError("Zenodo unavailable")
     if state == "forbidden":
         with pytest.raises(Forbidden):
-            routes.edit_dataset.__wrapped__(42)
+            routes.edit_metadata(dataset, form_class, service)
         service.update_metadata.assert_not_called()
         return
 
-    result = routes.edit_dataset.__wrapped__(42)
+    result = routes.edit_metadata(dataset, form_class, service)
 
     if state == "get":
-        routes.DataSetEditForm.assert_called_once_with(
+        form_class.assert_called_once_with(
             data={
                 "title": "Old",
                 "desc": "Description",
@@ -544,7 +550,7 @@ def test_upload_file_returns_filename_only_after_success(dataset_route, filename
         result["filename"] = filename
     service.save_temp_file.return_value = result
 
-    assert routes.upload.__wrapped__() == (
+    assert uvl_routes.upload.__wrapped__() == (
         {key: value for key, value in result.items() if key != "code"},
         result["code"],
     )
@@ -556,7 +562,7 @@ def test_delete_file_forwards_filename_and_service_error(dataset_route):
     request.get_json.return_value = {"file": "missing.uvl"}
     service.delete_temp_file.return_value = {"error": "File not found", "code": 404}
 
-    assert routes.delete.__wrapped__() == ({"error": "File not found"}, 404)
+    assert uvl_routes.delete.__wrapped__() == ({"error": "File not found"}, 404)
     service.delete_temp_file.assert_called_once_with("missing.uvl", user)
 
 
@@ -631,7 +637,7 @@ def test_local_dataset_route_only_renders_owned_dataset(dataset_route, exists):
 
 @pytest.mark.parametrize("invalid_file", [False, True])
 def test_create_from_form_persists_associations_or_rolls_back(tmp_path, monkeypatch, invalid_file):
-    service = DataSetService()
+    service = UvlDataSetService()
     for dependency in (
         "repository",
         "dsmetadata_repository",

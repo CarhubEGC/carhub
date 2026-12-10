@@ -3,8 +3,8 @@ import uuid
 
 from flask import (
     abort,
+    current_app,
     flash,
-    jsonify,
     make_response,
     redirect,
     render_template,
@@ -15,7 +15,6 @@ from flask import (
 from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
-from app.features.dataset.forms import DataSetEditForm
 from app.features.dataset.services import (
     DataSetService,
     DOIMappingService,
@@ -23,7 +22,6 @@ from app.features.dataset.services import (
     DSMetaDataService,
     DSViewRecordService,
 )
-from app.features.uvl.forms import DataSetForm
 
 logger = logging.getLogger(__name__)
 
@@ -34,32 +32,19 @@ doi_mapping_service = DOIMappingService()
 ds_view_record_service = DSViewRecordService()
 
 
-@dataset_bp.route("/dataset/upload", methods=["GET"])
-@login_required
-def create_dataset():
-    return render_template("dataset/upload_dataset.html", form=DataSetForm())
-
-
-@dataset_bp.route("/dataset/upload", methods=["POST"])
-@login_required
-def upload_dataset():
-    form = DataSetForm()
-    if not form.validate_on_submit():
-        return jsonify({"message": form.errors}), 400
-
-    result = dataset_service.upload_dataset(form=form, current_user=current_user)
-    return jsonify({"message": result["message"]}), result["code"]
-
-
 @dataset_bp.route("/dataset/<int:dataset_id>/edit", methods=["GET", "POST"])
 @login_required
 def edit_dataset(dataset_id):
     dataset = dataset_service.get_or_404(dataset_id)
+    return current_app.view_functions[dataset.edit_endpoint](dataset_id)
+
+
+def edit_metadata(dataset, form_class, service):
     if dataset.user_id != current_user.id:
         abort(403)
 
     if request.method == "GET":
-        form = DataSetEditForm(
+        form = form_class(
             data={
                 "title": dataset.ds_meta_data.title,
                 "desc": dataset.ds_meta_data.description,
@@ -75,17 +60,17 @@ def edit_dataset(dataset_id):
             }
         )
     else:
-        form = DataSetEditForm()
+        form = form_class()
         if form.validate_on_submit():
             sync_error = None
             if dataset.ds_meta_data.dataset_doi and dataset.ds_meta_data.deposition_id:
                 try:
-                    dataset_service.update_deposition_metadata(dataset, form)
+                    service.update_deposition_metadata(dataset, form)
                 except Exception as exc:
                     logger.exception("Could not update dataset metadata on Zenodo: %s", exc)
                     sync_error = str(exc)
 
-            dataset_service.update_metadata(dataset, form, editor_id=current_user.id)
+            service.update_metadata(dataset, form, editor_id=current_user.id)
             if sync_error:
                 flash(f"Saved locally, but could not update the existing Zenodo record: {sync_error}", "warning")
                 return render_template(
@@ -116,25 +101,6 @@ def list_dataset():
         datasets=dataset_service.get_synchronized(current_user.id),
         local_datasets=dataset_service.get_unsynchronized(current_user.id),
     )
-
-
-@dataset_bp.route("/dataset/file/upload", methods=["POST"])
-@login_required
-def upload():
-    result = dataset_service.save_temp_file(request.files.get("file"), current_user)
-    payload = {"message": result["message"]}
-    if "filename" in result:
-        payload["filename"] = result["filename"]
-    return jsonify(payload), result["code"]
-
-
-@dataset_bp.route("/dataset/file/delete", methods=["POST"])
-@login_required
-def delete():
-    filename = (request.get_json() or {}).get("file")
-    result = dataset_service.delete_temp_file(filename, current_user)
-    payload = {k: result[k] for k in ("message", "error") if k in result}
-    return jsonify(payload), result["code"]
 
 
 @dataset_bp.route("/dataset/download/<int:dataset_id>", methods=["GET"])

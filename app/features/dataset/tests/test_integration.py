@@ -107,16 +107,18 @@ def test_unsynchronized_dataset_page_renders_for_its_owner(test_client):
 
 
 def test_editing_dataset_metadata_records_and_displays_history(test_client, monkeypatch):
-    monkeypatch.setattr("app.features.dataset.routes.dataset_service.update_deposition_metadata", lambda *_: None)
+    monkeypatch.setattr("app.features.uvl.routes.service.update_deposition_metadata", lambda *_: None)
     user_id = _signup(test_client)
     doi = "10.1234/versioned"
     dataset_url = f"/doi/{doi}/"
     with test_client.application.app_context():
         dataset_id = _make_dataset(user_id, title="Versioned dataset", doi=doi).id
 
-    for version, title in [("v1.1", "Updated dataset"), ("v1.2", "Updated again")]:
+    assert f"/uvl/{dataset_id}/edit".encode() in test_client.get(dataset_url).data
+    assert test_client.get(f"/cars/{dataset_id}/edit").status_code == 404
+    for path, version, title in [("uvl", "v1.1", "Updated dataset"), ("dataset", "v1.2", "Updated again")]:
         response = test_client.post(
-            f"/dataset/{dataset_id}/edit",
+            f"/{path}/{dataset_id}/edit",
             data={
                 "title": title,
                 "desc": f"Description for {title}",

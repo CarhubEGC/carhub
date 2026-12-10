@@ -2,7 +2,7 @@ from flask_wtf import FlaskForm
 from wtforms import FieldList, FormField, SelectField, StringField, TextAreaField
 from wtforms.validators import URL, DataRequired, Optional, Regexp
 
-from app.features.dataset.forms import AuthorForm, DataSetMetadataForm
+from app.features.dataset.forms import AuthorForm, DataSetEditForm, DataSetMetadataForm
 from app.features.dataset.models import DataSetType, PublicationType
 
 
@@ -55,3 +55,7 @@ class DataSetForm(DataSetMetadataForm):
 
     def get_feature_models(self):
         return [fm.get_feature_model() for fm in self.feature_models]
+
+
+class UvlDataSetEditForm(DataSetEditForm):
+    """Edit UVL dataset metadata without replacing the feature models."""

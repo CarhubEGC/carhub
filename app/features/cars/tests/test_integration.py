@@ -152,8 +152,10 @@ def test_published_car_metadata_edit_preserves_doi_file_and_history(test_client,
     with store.engine.connect() as conn:
         original_remote_files = conn.scalar(select(deposits.c.files).where(deposits.c.id == deposition_id))
 
+    assert test_client.get(f"/dataset/{dataset_id}/edit").status_code == 200
+    assert test_client.get(f"/uvl/{dataset_id}/edit").status_code == 404
     edited = test_client.post(
-        f"/dataset/{dataset_id}/edit",
+        f"/cars/{dataset_id}/edit",
         data={"title": "Updated cars", "desc": "Sample vehicles", "tags": "cars", "authors-0-name": "Test, Ana"},
         follow_redirects=True,
     )

@@ -2,12 +2,21 @@ from flask import abort, flash, make_response, redirect, render_template, reques
 from flask_login import current_user, login_required
 
 from app.features.cars import cars_bp
-from app.features.cars.forms import CarDataSetForm
+from app.features.cars.forms import CarDataSetEditForm, CarDataSetForm
 from app.features.cars.services import CSV_COLUMNS, MAX_CSV_BYTES, CarDataSetService, csv_path
 from app.features.dataset.models import CarDataSet
-from app.features.dataset.routes import record_dataset_download
+from app.features.dataset.routes import edit_metadata, record_dataset_download
 
 service = CarDataSetService()
+
+
+@cars_bp.route("/cars/<int:dataset_id>/edit", methods=["GET", "POST"])
+@login_required
+def edit_dataset(dataset_id):
+    dataset = service.get_or_404(dataset_id)
+    if not isinstance(dataset, CarDataSet):
+        abort(404)
+    return edit_metadata(dataset, CarDataSetEditForm, service)
 
 
 @cars_bp.route("/cars/upload", methods=["GET", "POST"])

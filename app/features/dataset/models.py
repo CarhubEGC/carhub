@@ -77,6 +77,7 @@ class DSMetaData(db.Model):
 
 class BaseDataSet(db.Model):
     type_label = "UVL"
+    edit_endpoint = "uvl.edit_dataset"
     files_template = "uvl/dataset_files.html"
     preview_template = None
 
@@ -178,6 +179,7 @@ class UvlDataSet(BaseDataSet):
 
 class CarDataSet(BaseDataSet):
     type_label = "Cars"
+    edit_endpoint = "cars.edit_dataset"
     files_template = "cars/dataset_files.html"
     preview_template = "cars/dataset_preview.html"
 

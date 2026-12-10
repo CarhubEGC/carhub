@@ -19,6 +19,7 @@ from app.features.dataset.services import (
     DSMetaDataService,
     DSViewRecordService,
 )
+from app.features.uvl.services import UvlDataSetService
 
 pytestmark = pytest.mark.service
 
@@ -146,7 +147,7 @@ def test_save_temp_file_rejects_unsupported_extensions(test_app, clean_database,
     monkeypatch.chdir(tmp_path)
     with test_app.app_context():
         owner = _make_user("owner@example.com")
-        result = DataSetService().save_temp_file(_uvl_upload("notes.txt"), owner)
+        result = UvlDataSetService().save_temp_file(_uvl_upload("notes.txt"), owner)
 
         assert result["status"] == "error"
         assert result["code"] == 400
@@ -158,7 +159,7 @@ def test_save_temp_file_disambiguates_repeated_filenames(test_app, clean_databas
     monkeypatch.chdir(tmp_path)
     with test_app.app_context():
         owner = _make_user("owner@example.com")
-        service = DataSetService()
+        service = UvlDataSetService()
 
         first = service.save_temp_file(_uvl_upload("model.uvl"), owner)
         second = service.save_temp_file(_uvl_upload("model.uvl"), owner)
@@ -174,7 +175,7 @@ def test_delete_temp_file_removes_an_uploaded_file(test_app, clean_database, mon
     monkeypatch.chdir(tmp_path)
     with test_app.app_context():
         owner = _make_user("owner@example.com")
-        service = DataSetService()
+        service = UvlDataSetService()
 
         saved = service.save_temp_file(_uvl_upload("model.uvl"), owner)
         assert os.path.exists(os.path.join(owner.temp_folder(), saved["filename"]))
