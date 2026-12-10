@@ -17,9 +17,12 @@ from app.features.dataset import models as dataset_models
 from app.features.dataset import repositories as dataset_repositories
 from app.features.dataset import routes, seeders
 from app.features.dataset import services as dataset_services
-from app.features.dataset.forms import DataSetEditForm, DataSetForm, FeatureModelForm
+from app.features.dataset.forms import DataSetEditForm
 from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.dataset.services import DataSetService, SizeService, calculate_checksum_and_size
+from app.features.featuremodel.models import FeatureModel
+from app.features.hubfile.models import Hubfile
+from app.features.uvl.forms import DataSetForm, FeatureModelForm
 from app.features.zenodo import services as zenodo_services
 
 pytestmark = pytest.mark.unit
@@ -100,10 +103,10 @@ def test_get_zenodo_url_points_at_the_configured_deposition_record(monkeypatch, 
 
 
 def test_files_and_sizes_are_aggregated_across_feature_models():
-    dataset = SimpleNamespace(
+    dataset = BaseDataSet(
         feature_models=[
-            SimpleNamespace(files=[SimpleNamespace(size=100), SimpleNamespace(size=200)]),
-            SimpleNamespace(files=[SimpleNamespace(size=724)]),
+            FeatureModel(files=[Hubfile(size=100), Hubfile(size=200)]),
+            FeatureModel(files=[Hubfile(size=724)]),
         ]
     )
 
@@ -679,7 +682,7 @@ def test_create_from_form_persists_associations_or_rolls_back(tmp_path, monkeypa
             feature_model_id=13,
         )
         assert model.files == [service.hubfilerepository.create.return_value]
-    service.dsmetadata_repository.create.assert_called_once_with(title="Models")
+    service.dsmetadata_repository.create.assert_called_once_with(commit=False, title="Models")
     create.assert_called_once_with(commit=False, user_id=7, ds_meta_data_id=11)
     service.feature_model_repository.create.assert_called_once_with(commit=False, data_set_id=42, fm_meta_data_id=12)
     authors = [entry.kwargs for entry in service.author_repository.create.call_args_list]

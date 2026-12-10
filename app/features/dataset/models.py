@@ -114,7 +114,7 @@ class BaseDataSet(db.Model):
         return None
 
     def get_files_count(self):
-        return sum(len(fm.files) for fm in self.feature_models)
+        return len(self.files())
 
     def get_download_count(self):
         """Return the number of recorded download requests for this dataset."""
@@ -125,7 +125,7 @@ class BaseDataSet(db.Model):
         return DSViewRecord.query.filter_by(dataset_id=self.id).count()
 
     def get_file_total_size(self):
-        return sum(file.size for fm in self.feature_models for file in fm.files)
+        return sum(file.size for file in self.files())
 
     def get_file_total_size_for_human(self):
         from app.features.dataset.services import SizeService
@@ -153,7 +153,7 @@ class BaseDataSet(db.Model):
             "url": self.get_uvlhub_doi(),
             "download": f'{request.host_url.rstrip("/")}/dataset/download/{self.id}',
             "zenodo": self.get_zenodo_url(),
-            "files": [file.to_dict() for fm in self.feature_models for file in fm.files],
+            "files": [file.to_dict() for file in self.files()],
             "files_count": self.get_files_count(),
             "downloads": self.get_download_count(),
             "views": self.get_view_count(),
@@ -175,6 +175,11 @@ class CarDataSet(BaseDataSet):
     __mapper_args__ = {
         "polymorphic_identity": DataSetType.CAR.value,
     }
+
+    csv_file = db.relationship("CarCsvFile", uselist=False, cascade="all, delete-orphan")
+
+    def files(self):
+        return [self.csv_file] if self.csv_file else []
 
 
 class DataSetRevision(db.Model):

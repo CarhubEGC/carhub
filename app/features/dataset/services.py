@@ -90,19 +90,21 @@ class DataSetService(BaseService):
     def total_dataset_views(self) -> int:
         return self.dsviewrecord_repostory.total_dataset_views()
 
-    def create_from_form(self, form, current_user) -> BaseDataSet:
+    def create_metadata_from_form(self, form, current_user) -> DSMetaData:
         main_author = {
             "name": f"{current_user.profile.surname}, {current_user.profile.name}",
             "affiliation": current_user.profile.affiliation,
             "orcid": current_user.profile.orcid,
         }
-        try:
-            logger.info(f"Creating dsmetadata...: {form.get_dsmetadata()}")
-            dsmetadata = self.dsmetadata_repository.create(**form.get_dsmetadata())
-            for author_data in [main_author] + form.get_authors():
-                author = self.author_repository.create(commit=False, ds_meta_data_id=dsmetadata.id, **author_data)
-                dsmetadata.authors.append(author)
+        metadata = self.dsmetadata_repository.create(commit=False, **form.get_dsmetadata())
+        for author_data in [main_author] + form.get_authors():
+            author = self.author_repository.create(commit=False, ds_meta_data_id=metadata.id, **author_data)
+            metadata.authors.append(author)
+        return metadata
 
+    def create_from_form(self, form, current_user) -> BaseDataSet:
+        try:
+            dsmetadata = self.create_metadata_from_form(form, current_user)
             dataset = self.create(commit=False, user_id=current_user.id, ds_meta_data_id=dsmetadata.id)
 
             for feature_model in form.feature_models:
@@ -281,37 +283,44 @@ class DataSetService(BaseService):
             logger.exception("Exception while creating dataset locally: %s", exc)
             return {"status": "error", "code": 400, "message": str(exc)}
 
-        # ── Push to Zenodo (best-effort: failure here is "partial") ─────
-        # Imported inside the method to avoid a circular import at module load.
-        from app.features.zenodo.services import ZenodoService
+        def upload_files(zenodo, deposition_id):
+            for feature_model in dataset.feature_models:
+                zenodo.upload_file(dataset, deposition_id, feature_model)
 
-        zenodo = ZenodoService()
-        zenodo_data = {}
-        try:
-            zenodo_data = zenodo.create_new_deposition(dataset) or {}
-        except Exception as exc:
-            logger.exception("Exception while creating deposition in Zenodo: %s", exc)
+        sync_error = self.publish_dataset(dataset, upload_files)
+        if sync_error:
+            return {"status": "partial", "code": 200, "message": sync_error}
 
-        if zenodo_data.get("conceptrecid"):
-            deposition_id = zenodo_data.get("id")
-            self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
-            try:
-                for feature_model in dataset.feature_models:
-                    zenodo.upload_file(dataset, deposition_id, feature_model)
-                zenodo.publish_deposition(deposition_id)
-                deposition_doi = zenodo.get_doi(deposition_id)
-                self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
-            except Exception as exc:
-                msg = f"could not upload feature models to Zenodo and update DOI: {exc}"
-                # The local dataset already exists; surface a 200 with a warning.
-                return {"status": "partial", "code": 200, "message": msg}
-
-        # ── Clean up the user's temp folder ─────────────────────────────
         temp_path = current_user.temp_folder()
         if os.path.isdir(temp_path):
             shutil.rmtree(temp_path)
 
         return {"status": "ok", "code": 200, "message": "Everything works!"}
+
+    def publish_dataset(self, dataset: BaseDataSet, upload_files) -> str | None:
+        from app.features.zenodo.services import ZenodoService
+
+        zenodo = ZenodoService()
+        try:
+            zenodo_data = zenodo.create_new_deposition(dataset) or {}
+        except Exception:
+            logger.exception("Exception while creating deposition in Zenodo")
+            return None
+
+        deposition_id = zenodo_data.get("id")
+        if not zenodo_data.get("conceptrecid") or deposition_id is None:
+            return None
+
+        try:
+            self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
+            upload_files(zenodo, deposition_id)
+            zenodo.publish_deposition(deposition_id)
+            deposition_doi = zenodo.get_doi(deposition_id)
+            self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
+        except Exception as exc:
+            logger.exception("Could not publish deposition %s", deposition_id)
+            return f"could not upload files to Zenodo and update DOI: {exc}"
+        return None
 
     def build_download_archive(self, dataset: BaseDataSet) -> tuple[str, str]:
         """Zip the dataset's uploaded files and return ``(zip_path, filename)``.

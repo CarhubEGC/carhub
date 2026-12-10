@@ -15,7 +15,7 @@ from flask import (
 from flask_login import current_user, login_required
 
 from app.features.dataset import dataset_bp
-from app.features.dataset.forms import DataSetEditForm, DataSetForm
+from app.features.dataset.forms import DataSetEditForm
 from app.features.dataset.services import (
     DataSetService,
     DOIMappingService,
@@ -23,6 +23,7 @@ from app.features.dataset.services import (
     DSMetaDataService,
     DSViewRecordService,
 )
+from app.features.uvl.forms import DataSetForm
 
 logger = logging.getLogger(__name__)
 
@@ -141,8 +142,12 @@ def download_dataset(dataset_id):
     dataset = dataset_service.get_or_404(dataset_id)
     tmp_dir, zip_name = dataset_service.build_download_archive(dataset)
 
-    cookie = request.cookies.get("download_cookie") or str(uuid.uuid4())
     resp = make_response(send_from_directory(tmp_dir, zip_name, as_attachment=True, mimetype="application/zip"))
+    return record_dataset_download(dataset_id, resp)
+
+
+def record_dataset_download(dataset_id, resp):
+    cookie = request.cookies.get("download_cookie") or str(uuid.uuid4())
     if not request.cookies.get("download_cookie"):
         # Two years, matching hubfile: a session cookie made the download
         # dedupe reset whenever the browser closed.
