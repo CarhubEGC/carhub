@@ -4,7 +4,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 
 pytestmark = pytest.mark.repository
@@ -22,7 +22,7 @@ def _make_dataset():
     )
     db.session.add_all([user, ds_meta_data])
     db.session.flush()
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
     db.session.add(dataset)
     db.session.commit()
     return dataset
@@ -30,7 +30,7 @@ def _make_dataset():
 
 def _make_feature_model(dataset, title):
     meta_data = FMMetaDataRepository().create(
-        uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
+        data_set_filename=f"{title.lower().replace(' ', '_')}.uvl",
         title=title,
         description=f"{title} description",
         publication_type=PublicationType.JOURNAL_ARTICLE,
@@ -73,7 +73,7 @@ def test_created_feature_model_is_linked_to_its_dataset_and_metadata(test_app, c
         assert stored is not None
         assert stored.data_set_id == dataset.id
         assert stored.fm_meta_data.title == "Smart Home"
-        assert stored.fm_meta_data.uvl_filename == "smart_home.uvl"
+        assert stored.fm_meta_data.data_set_filename == "smart_home.uvl"
         assert stored.data_set.ds_meta_data.title == "Host dataset"
 
 
@@ -84,4 +84,4 @@ def test_fm_meta_data_repository_finds_metadata_by_column(test_app, clean_databa
         _make_feature_model(dataset, "Car Configurator")
 
         found = FMMetaDataRepository().get_by_column("title", "Car Configurator")
-        assert [meta_data.uvl_filename for meta_data in found] == ["car_configurator.uvl"]
+        assert [meta_data.data_set_filename for meta_data in found] == ["car_configurator.uvl"]

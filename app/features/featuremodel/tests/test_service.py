@@ -4,7 +4,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 from app.features.featuremodel.services import FeatureModelService, FMMetaDataService
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
@@ -23,9 +23,9 @@ def _make_feature_model(title="Smart Home"):
     )
     db.session.add_all([user, ds_meta_data])
     db.session.flush()
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
     fm_meta_data = FMMetaData(
-        uvl_filename=f"{title.lower().replace(' ', '_')}.uvl",
+        data_set_filename=f"{title.lower().replace(' ', '_')}.uvl",
         title=title,
         description=f"{title} description",
         publication_type=PublicationType.JOURNAL_ARTICLE,

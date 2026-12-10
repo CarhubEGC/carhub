@@ -6,7 +6,16 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, DSMetrics, PublicationType
+from app.features.cars.models import CarCsvFile
+from app.features.dataset.models import (
+    Author,
+    BaseDataSet,
+    CarDataSet,
+    DataSetType,
+    DSMetaData,
+    DSMetrics,
+    PublicationType,
+)
 from app.features.explore.repositories import ExploreRepository
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
@@ -60,7 +69,7 @@ def _make_dataset(
             ds_meta_data_id=ds_meta_data.id,
         )
     )
-    dataset = DataSet(
+    dataset = BaseDataSet(
         user_id=_owner().id,
         ds_meta_data_id=ds_meta_data.id,
         created_at=created_at or datetime(2024, 1, 1),
@@ -72,7 +81,7 @@ def _make_dataset(
         model_count = model_count if model_count is not None else 1
         for model_index in range(model_count):
             fm_meta_data = FMMetaData(
-                uvl_filename=f"{title.lower().replace(' ', '_')}_{model_index + 1}.uvl",
+                data_set_filename=f"{title.lower().replace(' ', '_')}_{model_index + 1}.uvl",
                 title=title,
                 description=description,
                 publication_type=publication_type,
@@ -139,6 +148,34 @@ def test_blank_query_returns_every_eligible_dataset_newest_first(test_app, clean
         _seed_corpus()
         results = ExploreRepository().filter("")
         assert _titles(results) == ["Home Banking", "Car Configurator", "Smart Home"]
+
+
+def test_explore_finds_published_car_csv_and_filters_both_dataset_types(test_app, clean_database):
+    with test_app.app_context():
+        _seed_corpus()
+        for title, doi, filename in (
+            ("Used cars", "10.5072/cars", "inventory.csv"),
+            ("Electric cars", "10.5072/electric", "electric.csv"),
+            ("Unpublished cars", None, "draft.csv"),
+        ):
+            metadata = DSMetaData(title=title, description="Vehicles", publication_type=PublicationType.OTHER)
+            metadata.dataset_doi = doi
+            dataset = CarDataSet(user_id=_owner().id, ds_meta_data=metadata)
+            dataset.csv_file = CarCsvFile(name=filename, checksum="checksum", size=30)
+            db.session.add(dataset)
+        db.session.commit()
+
+        repository = ExploreRepository()
+        assert _titles(repository.filter("inventory.csv")) == ["Used cars"]
+        assert _titles(repository.filter("10.5072/cars")) == ["Used cars"]
+        assert _titles(repository.filter("vehicles", dataset_type=DataSetType.UVL.value)) == []
+        assert set(_titles(repository.filter(dataset_type=DataSetType.CAR.value))) == {"Used cars", "Electric cars"}
+        filtered = repository.filter(
+            "smart_home_1.uvl", dataset_type=DataSetType.UVL.value, author="Alice", min_models=2
+        )
+        assert _titles(filtered) == ["Smart Home"]
+        assert _titles(repository.filter("draft.csv")) == []
+        assert _titles(repository.filter("smart_home_1.uvl", dataset_type=DataSetType.UVL.value)) == ["Smart Home"]
 
 
 def test_whitespace_only_query_behaves_like_a_blank_query(test_app, clean_database):

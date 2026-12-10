@@ -13,7 +13,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 from app.features.zenodo.services import ZenodoService
 
@@ -49,15 +49,15 @@ def _create_dataset(email, publication_type=PublicationType.NONE, tags=None, aut
         db.session.add(author)
     db.session.commit()
 
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
     db.session.add(dataset)
     db.session.commit()
     return dataset
 
 
-def _create_feature_model(dataset, uvl_filename):
+def _create_feature_model(dataset, data_set_filename):
     fm_meta_data = FMMetaData(
-        uvl_filename=uvl_filename,
+        data_set_filename=data_set_filename,
         title="Sample model",
         description="A sample feature model",
         publication_type=PublicationType.NONE,
@@ -198,7 +198,7 @@ def test_upload_file_posts_the_uvl_file_to_the_deposition(test_app, clean_databa
 
         file_dir = tmp_path / f"user_{user.id}" / f"dataset_{dataset.id}"
         file_dir.mkdir(parents=True)
-        (file_dir / "model.uvl").write_text("features\n    Root\n")
+        (file_dir / "model.uvl").write_bytes(b"features\n    Root\n")
 
         monkeypatch.setattr("app.features.zenodo.services.uploads_folder_name", lambda: str(tmp_path))
         service = ZenodoService()

@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 from splent_framework.seeders.BaseSeeder import BaseSeeder
 
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, DSMetrics, PublicationType
+from app.features.dataset.models import Author, DSMetaData, DSMetrics, PublicationType, UvlDataSet
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 from app.features.hubfile.models import Hubfile
 
@@ -57,7 +57,7 @@ class DataSetSeeder(BaseSeeder):
 
         # Create DataSet instances
         datasets = [
-            DataSet(
+            UvlDataSet(
                 user_id=user1.id if i % 2 == 0 else user2.id,
                 ds_meta_data_id=seeded_ds_meta_data[i].id,
                 created_at=datetime.now(timezone.utc),
@@ -69,7 +69,7 @@ class DataSetSeeder(BaseSeeder):
         # Assume there are 12 UVL files, create corresponding FMMetaData and FeatureModel
         fm_meta_data_list = [
             FMMetaData(
-                uvl_filename=f"file{i+1}.uvl",
+                data_set_filename=f"file{i+1}.uvl",
                 title=f"Feature Model {i+1}",
                 description=f"Description for feature model {i+1}",
                 publication_type=PublicationType.SOFTWARE_DOCUMENTATION,

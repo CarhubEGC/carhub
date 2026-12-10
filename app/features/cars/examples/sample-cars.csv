@@ -1,0 +1,5 @@
+Marca del coche,Modelo del coche,Tipo de motor,Cilindrada / Capacidad de batería,Potencia (CV/HP),Velocidad máxima,Aceleración 0–100 km/h,Precio (USD),Tipo de combustible,Capacidad de pasajeros,Par motor
+Demo Motors,City,1.2 turbo,1199,110,185,10.2,17500.50,gasolina,5 plazas,205
+Demo Motors,Tourer,2.0 turbo,1997,150,210,8.9,24800,diésel,5 plazas,340
+Example Auto,Volt,Motor eléctrico,58,204,160,7.3,31500.99,eléctrico,5 plazas,310
+Example Auto,Mix,1.8 híbrido,1798,140,175,9.4,26950,híbrido,5 plazas,185

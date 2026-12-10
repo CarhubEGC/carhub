@@ -5,13 +5,14 @@ import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import func, or_, select
 
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.cars.models import CarCsvFile
+from app.features.dataset.models import Author, BaseDataSet, DataSetType, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
 
 class ExploreRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataSet)
 
     @staticmethod
     def _parse_date(value, name):
@@ -45,35 +46,49 @@ class ExploreRepository(BaseRepository):
         date_to="",
         min_models=None,
         max_models=None,
+        dataset_type="any",
         **kwargs,
     ):
         tags = tags or []
-        # Normalize and remove unwanted characters
-        normalized_query = unidecode.unidecode(query).lower()
-        cleaned_query = re.sub(r'[,.":\'()\[\]^;!¡¿?]', "", normalized_query)
-
-        filters = []
-        for word in cleaned_query.split():
-            filters.append(DSMetaData.title.ilike(f"%{word}%"))
-            filters.append(DSMetaData.description.ilike(f"%{word}%"))
-            filters.append(Author.name.ilike(f"%{word}%"))
-            filters.append(Author.affiliation.ilike(f"%{word}%"))
-            filters.append(Author.orcid.ilike(f"%{word}%"))
-            filters.append(FMMetaData.uvl_filename.ilike(f"%{word}%"))
-            filters.append(FMMetaData.title.ilike(f"%{word}%"))
-            filters.append(FMMetaData.description.ilike(f"%{word}%"))
-            filters.append(FMMetaData.publication_doi.ilike(f"%{word}%"))
-            filters.append(FMMetaData.tags.ilike(f"%{word}%"))
-            filters.append(DSMetaData.tags.ilike(f"%{word}%"))
-
         datasets = (
-            self.model.query.join(DataSet.ds_meta_data)
-            .join(DSMetaData.authors)
-            .join(DataSet.feature_models)
-            .join(FeatureModel.fm_meta_data)
-            .filter(or_(*filters))
-            .filter(DSMetaData.dataset_doi.isnot(None))  # Exclude datasets with empty dataset_doi
+            self.model.query.join(BaseDataSet.ds_meta_data)
+            .outerjoin(DSMetaData.authors)
+            .outerjoin(BaseDataSet.feature_models)
+            .outerjoin(FeatureModel.fm_meta_data)
+            .outerjoin(CarCsvFile, CarCsvFile.id == BaseDataSet.id)
+            .filter(DSMetaData.dataset_doi.isnot(None), or_(FMMetaData.id.isnot(None), CarCsvFile.id.isnot(None)))
         )
+
+        columns = (
+            DSMetaData.title,
+            DSMetaData.description,
+            DSMetaData.tags,
+            Author.name,
+            Author.affiliation,
+            Author.orcid,
+            FMMetaData.title,
+            FMMetaData.description,
+            FMMetaData.tags,
+        )
+        identifiers = (
+            DSMetaData.dataset_doi,
+            DSMetaData.publication_doi,
+            FMMetaData.data_set_filename,
+            FMMetaData.publication_doi,
+            CarCsvFile.name,
+        )
+        normalized_query = unidecode.unidecode(query).lower()
+        words = re.sub(r'[,.":\'()\[\]^;!¡¿?]', "", normalized_query).split()
+        identifier_words = [word.strip(",\":'()[]^;!¡¿?") for word in normalized_query.split()]
+        matches = [column.ilike(f"%{word}%") for word in words for column in columns]
+        matches.extend(column.ilike(f"%{word}%") for word in identifier_words if word for column in identifiers)
+        if matches:
+            datasets = datasets.filter(or_(*matches))
+
+        if dataset_type == DataSetType.UVL.value:
+            datasets = datasets.filter(BaseDataSet.type.in_([DataSetType.UVL.value, "data_set"]))
+        elif dataset_type == DataSetType.CAR.value:
+            datasets = datasets.filter(BaseDataSet.type == DataSetType.CAR.value)
 
         if publication_type != "any":
             matching_type = None
@@ -114,8 +129,8 @@ class ExploreRepository(BaseRepository):
             raise ValueError("min_models cannot exceed max_models")
         model_count = (
             select(func.count(FeatureModel.id))
-            .where(FeatureModel.data_set_id == DataSet.id)
-            .correlate(DataSet)
+            .where(FeatureModel.data_set_id == BaseDataSet.id)
+            .correlate(BaseDataSet)
             .scalar_subquery()
         )
         if minimum_models is not None:

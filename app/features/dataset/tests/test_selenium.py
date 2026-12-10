@@ -16,15 +16,16 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
+from app.features.cars.seeders import SAMPLE_CAR_TITLE
 from tests.selenium_support import close_driver, get_host_for_selenium_testing, initialize_driver
 
 pytestmark = pytest.mark.e2e
 
 PASSWORD = "1234"
 
-# Seeded development data: each user owns two synchronized datasets.
+# Owners of the seeded UVL and car datasets.
 DATASETS_BY_OWNER = {
-    "user1@example.com": {"Sample dataset 1", "Sample dataset 3"},
+    "user1@example.com": {"Sample dataset 1", "Sample dataset 3", SAMPLE_CAR_TITLE},
     "user2@example.com": {"Sample dataset 2", "Sample dataset 4"},
 }
 ALL_SEEDED_TITLES = set().union(*DATASETS_BY_OWNER.values())

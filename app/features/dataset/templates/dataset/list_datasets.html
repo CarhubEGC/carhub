@@ -41,7 +41,7 @@
                                         <i data-feather="download"></i>
                                     </a>
                                     {% if current_user.is_authenticated and current_user.id == dataset.user_id %}
-                                        <a href="{{ url_for('dataset.edit_dataset', dataset_id=dataset.id) }}"
+                                        <a href="{{ url_for(dataset.edit_endpoint, dataset_id=dataset.id) }}"
                                            title="Edit dataset" aria-label="Edit dataset">
                                             <i data-feather="edit-2"></i>
                                         </a>
@@ -66,7 +66,7 @@
                     <p class="card-text">
                         You have not created any dataset synchronized with Zenodo, are you up for it?
                     </p>
-                    <a href="{{ url_for('dataset.create_dataset') }}" class="btn btn-primary">
+                    <a href="{{ url_for('uvl.create_dataset') }}" class="btn btn-primary">
                         Upload dataset</a>
                 </div>
             </div>
@@ -111,7 +111,7 @@
                                                 <i data-feather="download"></i>
                                             </a>
                                             {% if current_user.is_authenticated and current_user.id == local_dataset.user_id %}
-                                                <a href="{{ url_for('dataset.edit_dataset', dataset_id=local_dataset.id) }}"
+                                                <a href="{{ url_for(local_dataset.edit_endpoint, dataset_id=local_dataset.id) }}"
                                                    title="Edit dataset" aria-label="Edit dataset">
                                                     <i data-feather="edit-2"></i>
                                                 </a>

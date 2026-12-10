@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.repositories import (
@@ -33,7 +33,7 @@ def _make_hubfile(email="owner@example.com", name="model.uvl", size=2048):
     db.session.add(meta)
     db.session.flush()
 
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=meta.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta.id)
     db.session.add(dataset)
     db.session.flush()
 
@@ -51,7 +51,7 @@ def _make_hubfile(email="owner@example.com", name="model.uvl", size=2048):
 def _write_upload(root, user_id, dataset_id, name, content):
     directory = os.path.join(str(root), "uploads", f"user_{user_id}", f"dataset_{dataset_id}")
     os.makedirs(directory, exist_ok=True)
-    with open(os.path.join(directory, name), "w") as f:
+    with open(os.path.join(directory, name), "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
 
 

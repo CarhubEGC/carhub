@@ -11,6 +11,7 @@ explore_service = ExploreService()
 def index():
     filters = {
         "query": request.args.get("query", ""),
+        "dataset_type": request.args.get("dataset_type", "any"),
         "publication_type": request.args.get("publication_type", "any"),
         "sorting": request.args.get("sorting", "newest"),
         "tags": request.args.getlist("tags"),

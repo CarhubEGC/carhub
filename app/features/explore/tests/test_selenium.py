@@ -20,19 +20,21 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
+from app.features.cars.seeders import SAMPLE_CAR_TITLE
 from app.features.dataset.models import PublicationType
 from tests.selenium_support import close_driver, get_host_for_selenium_testing, initialize_driver
 
 pytestmark = pytest.mark.e2e
 
-# Seeded development data. Every seeded dataset is synchronized, so all of
-# them are searchable.
-SEEDED_DATASET_TITLES = {
+# Each seeded example has a DOI and appears in the public catalog.
+SEEDED_UVL_TITLES = {
     "Sample dataset 1",
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
 }
+SEEDED_DATASET_TITLES = SEEDED_UVL_TITLES | {SAMPLE_CAR_TITLE}
+
 # "file7.uvl" is the only seeded UVL file whose name contains "file7", and it
 # belongs to "Sample dataset 3", so this query matches exactly one dataset.
 NARROWING_QUERY = "file7"
@@ -179,11 +181,16 @@ def test_clearing_the_filters_restores_the_full_result_list():
         query_input.send_keys(NARROWING_QUERY)
         wait_for_results(driver, 1)
 
+        dataset_type = Select(driver.find_element(By.ID, "dataset_type"))
+        dataset_type.select_by_value("car_data_set")
+        wait_for_results(driver, 0)
+
         driver.find_element(By.ID, "clear-filters").click()
 
         cards = wait_for_seeded_results(driver)
         assert SEEDED_DATASET_TITLES.issubset(card_titles(cards))
         assert query_input.get_attribute("value") == ""
+        assert dataset_type.first_selected_option.get_attribute("value") == "any"
     finally:
         close_driver(driver)
 

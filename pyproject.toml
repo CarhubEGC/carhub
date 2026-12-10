@@ -8,6 +8,7 @@ requires-python = ">=3.13"
 [tool.splent]
 features = [
     "auth",
+    "cars",
     "dataset",
     "explore",
     "featuremodel",
@@ -16,6 +17,7 @@ features = [
     "profile",
     "public",
     "team",
+    "uvl",
     "zenodo",
 ]
 features_dev = [

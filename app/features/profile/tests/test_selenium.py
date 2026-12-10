@@ -21,6 +21,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+from app.features.cars.seeders import SAMPLE_CAR_DOI, SAMPLE_CAR_TITLE
 from tests.selenium_support import close_driver, get_host_for_selenium_testing, initialize_driver
 
 pytestmark = pytest.mark.e2e
@@ -31,7 +32,11 @@ USER_ONE = {
     "name": "John",
     "surname": "Doe",
     "affiliation": "Some University",
-    "datasets": {"Sample dataset 1": "10.1234/dataset1", "Sample dataset 3": "10.1234/dataset3"},
+    "datasets": {
+        "Sample dataset 1": "10.1234/dataset1",
+        "Sample dataset 3": "10.1234/dataset3",
+        SAMPLE_CAR_TITLE: SAMPLE_CAR_DOI,
+    },
     "foreign_datasets": ["Sample dataset 2", "Sample dataset 4"],
 }
 USER_TWO = {
@@ -40,7 +45,7 @@ USER_TWO = {
     "surname": "Doe",
     "affiliation": "Some University",
     "datasets": {"Sample dataset 2": "10.1234/dataset2", "Sample dataset 4": "10.1234/dataset4"},
-    "foreign_datasets": ["Sample dataset 1", "Sample dataset 3"],
+    "foreign_datasets": ["Sample dataset 1", "Sample dataset 3", SAMPLE_CAR_TITLE],
 }
 
 

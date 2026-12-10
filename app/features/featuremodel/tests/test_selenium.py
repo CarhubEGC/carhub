@@ -116,5 +116,13 @@ def test_feature_model_source_can_be_read_from_the_dataset_page():
         # A UVL model always opens with a features block and may add constraints.
         assert content.startswith("features")
         assert "mandatory" in content
+
+        tree_button = driver.find_element(By.ID, "featureTreeButton")
+        tree_button.click()
+        branch = WebDriverWait(driver, 15).until(EC.visibility_of_element_located((By.CSS_SELECTOR, "#featureTree li")))
+        assert "Chat" in branch.text
+        assert "Connection" in branch.text
+        tree_button.click()
+        assert driver.find_element(By.ID, "fileContent").is_displayed()
     finally:
         close_driver(driver)

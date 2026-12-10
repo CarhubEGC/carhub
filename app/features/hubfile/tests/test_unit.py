@@ -9,7 +9,7 @@ from flask import Flask
 from sqlalchemy import column, func
 
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataSet
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile import repositories, routes, services
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
@@ -204,8 +204,8 @@ def test_hubfile_accessors_resolve_parent_objects_and_path(monkeypatch):
 @pytest.mark.parametrize(
     "method,model,joins",
     [
-        ("get_owner_user_by_hubfile", User, [DataSet, FeatureModel, Hubfile]),
-        ("get_dataset_by_hubfile", DataSet, [FeatureModel, Hubfile]),
+        ("get_owner_user_by_hubfile", User, [BaseDataSet, FeatureModel, Hubfile]),
+        ("get_dataset_by_hubfile", BaseDataSet, [FeatureModel, Hubfile]),
     ],
 )
 def test_hubfile_repository_looks_up_parent_for_specific_file(monkeypatch, method, model, joins):

@@ -4,7 +4,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSDownloadRecord, DSMetaData, DSViewRecord, PublicationType
+from app.features.dataset.models import BaseDataSet, DSDownloadRecord, DSMetaData, DSViewRecord, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
 
@@ -36,7 +36,7 @@ def _seed_landing_page_data():
         )
         db.session.add(meta)
         db.session.commit()
-        dataset = DataSet(user_id=user.id, ds_meta_data_id=meta.id)
+        dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta.id)
         db.session.add(dataset)
         db.session.commit()
         datasets.append(dataset)
@@ -122,7 +122,7 @@ def test_index_renders_a_synchronized_dataset_without_tags(test_app, test_client
         db.session.add(meta)
         db.session.commit()
 
-        db.session.add(DataSet(user_id=user.id, ds_meta_data_id=meta.id))
+        db.session.add(BaseDataSet(user_id=user.id, ds_meta_data_id=meta.id))
         db.session.commit()
 
     response = test_client.get("/")

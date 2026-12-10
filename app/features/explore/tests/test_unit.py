@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.orm import Query
 from werkzeug.datastructures import MultiDict
 
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataSet
 from app.features.explore import routes
 from app.features.explore.repositories import ExploreRepository
 from app.features.explore.services import ExploreService
@@ -19,7 +19,7 @@ pytestmark = pytest.mark.unit
 )
 def test_repository_builds_search_query_without_executing_sql(monkeypatch, sorting, publication_type, tags, order):
     repository = ExploreRepository()
-    repository.model = SimpleNamespace(query=Query([DataSet]), created_at=DataSet.created_at)
+    repository.model = SimpleNamespace(query=Query([BaseDataSet]), created_at=BaseDataSet.created_at)
     result = [object()]
 
     def all_rows(query):
@@ -53,6 +53,7 @@ def test_index_preserves_search_query_in_template(monkeypatch):
             args=MultiDict(
                 [
                     ("query", "tree"),
+                    ("dataset_type", "car_data_set"),
                     ("publication_type", "any"),
                     ("sorting", "newest"),
                     ("author", ""),
@@ -73,6 +74,7 @@ def test_index_preserves_search_query_in_template(monkeypatch):
         form=form,
         filters={
             "query": "tree",
+            "dataset_type": "car_data_set",
             "publication_type": "any",
             "sorting": "newest",
             "tags": [],

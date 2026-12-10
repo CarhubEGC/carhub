@@ -1,0 +1,15 @@
+{% macro feature_node(feature) %}
+    <li>
+        {{ feature.name }}
+        {% for relation in feature.get_relations() %}
+            <ul aria-label="Cardinality {{ relation.card_min }} to {{ relation.card_max }}">
+                {% for child in relation.children %}{{ feature_node(child) }}{% endfor %}
+            </ul>
+        {% endfor %}
+    </li>
+{% endmacro %}
+{% if root %}
+    <ul class="mb-0">{{ feature_node(root) }}</ul>
+{% else %}
+    <p class="mb-0">This model has no features.</p>
+{% endif %}
