@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
 pytestmark = pytest.mark.integration
@@ -33,7 +33,7 @@ def _make_dataset(title, description, author_name, tags, created_at, publication
     db.session.add(ds_meta_data)
     db.session.flush()
     db.session.add(Author(name=author_name, affiliation="Some University", ds_meta_data_id=ds_meta_data.id))
-    dataset = DataSet(user_id=_owner().id, ds_meta_data_id=ds_meta_data.id, created_at=created_at)
+    dataset = BaseDataSet(user_id=_owner().id, ds_meta_data_id=ds_meta_data.id, created_at=created_at)
     fm_meta_data = FMMetaData(
         data_set_filename=f"{title.lower().replace(' ', '_')}.uvl",
         title=title,

@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.explore.repositories import ExploreRepository
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
@@ -43,7 +43,7 @@ def _make_dataset(
     db.session.add(ds_meta_data)
     db.session.flush()
     db.session.add(Author(name=author_name, affiliation="Some University", ds_meta_data_id=ds_meta_data.id))
-    dataset = DataSet(
+    dataset = BaseDataSet(
         user_id=_owner().id,
         ds_meta_data_id=ds_meta_data.id,
         created_at=created_at or datetime(2024, 1, 1),

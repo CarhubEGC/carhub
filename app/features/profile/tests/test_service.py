@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.profile.forms import UserProfileForm
 from app.features.profile.repositories import UserProfileRepository
 from app.features.profile.services import UserProfileService
@@ -28,7 +28,7 @@ def make_dataset(user_id, title, created_at):
     )
     db.session.add(meta)
     db.session.flush()
-    dataset = DataSet(user_id=user_id, ds_meta_data_id=meta.id, created_at=created_at)
+    dataset = BaseDataSet(user_id=user_id, ds_meta_data_id=meta.id, created_at=created_at)
     db.session.add(dataset)
     db.session.commit()
     return dataset

@@ -6,7 +6,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
 from app.features.hubfile.repositories import (
@@ -33,7 +33,7 @@ def _make_hubfile(email="owner@example.com", name="model.uvl", size=2048):
     db.session.add(meta)
     db.session.flush()
 
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=meta.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta.id)
     db.session.add(dataset)
     db.session.flush()
 

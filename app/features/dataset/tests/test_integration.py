@@ -15,7 +15,7 @@ from bs4 import BeautifulSoup
 from flask import Flask
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import DataSet, DataSetRevision, PublicationType
+from app.features.dataset.models import BaseDataSet, DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
@@ -240,7 +240,7 @@ def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(tes
     with fakenodo_store.engine.connect() as connection:
         remote_files = connection.execute(deposits.select().where(deposits.c.id == deposition_id)).one().files
     with test_client.application.app_context():
-        dataset = DataSet.query.filter_by(id=dataset_id).one()
+        dataset = BaseDataSet.query.filter_by(id=dataset_id).one()
         revisions = DataSetRevision.query.filter_by(dataset_id=dataset_id).all()
         assert dataset.ds_meta_data.dataset_doi == before_record["doi"]
         assert dataset.ds_meta_data.version == "v1.1"

@@ -8,7 +8,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
 
@@ -37,7 +37,7 @@ def _persist_hubfile(test_client, filename="model.uvl", write_to_disk=True, uvl_
         db.session.add(meta_data)
         db.session.commit()
 
-        dataset = DataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
+        dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
         db.session.add(dataset)
         db.session.commit()
 

@@ -9,7 +9,7 @@ from flask_login import current_user
 from splent_framework.configuration.configuration import uploads_folder_name
 from splent_framework.services.BaseService import BaseService
 
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataSet
 from app.features.featuremodel.models import FeatureModel
 from app.features.zenodo.repositories import ZenodoRepository
 
@@ -144,7 +144,7 @@ class ZenodoService(BaseService):
             raise Exception("Failed to get depositions")
         return response.json()
 
-    def create_new_deposition(self, dataset: DataSet) -> dict:
+    def create_new_deposition(self, dataset: BaseDataSet) -> dict:
         """
         Create a new deposition in Zenodo.
 
@@ -187,7 +187,7 @@ class ZenodoService(BaseService):
             raise Exception(error_message)
         return response.json()
 
-    def upload_file(self, dataset: DataSet, deposition_id: int, feature_model: FeatureModel, user=None) -> dict:
+    def upload_file(self, dataset: BaseDataSet, deposition_id: int, feature_model: FeatureModel, user=None) -> dict:
         """
         Upload a file to a deposition in Zenodo.
 

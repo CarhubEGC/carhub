@@ -13,7 +13,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 from app.features.zenodo.services import ZenodoService
 
@@ -49,7 +49,7 @@ def _create_dataset(email, publication_type=PublicationType.NONE, tags=None, aut
         db.session.add(author)
     db.session.commit()
 
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
     db.session.add(dataset)
     db.session.commit()
     return dataset

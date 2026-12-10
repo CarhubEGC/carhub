@@ -24,4 +24,10 @@ def upgrade():
 
 
 def downgrade():
-    ...
+    op.alter_column(
+            "fm_meta_data",
+            column_name = "data_set_filename",
+            new_column_name = "uvl_filename",
+            existing_type = sa.String(length=120),
+            existing_nullable = False
+        )

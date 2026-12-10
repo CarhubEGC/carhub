@@ -4,7 +4,7 @@ from flask import request
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataSet
 
 
 class Hubfile(db.Model):
@@ -25,7 +25,7 @@ class Hubfile(db.Model):
 
         return HubfileService().get_owner_user_by_hubfile(self)
 
-    def get_dataset(self) -> DataSet:
+    def get_dataset(self) -> BaseDataSet:
         from app.features.hubfile.services import HubfileService
 
         return HubfileService().get_dataset_by_hubfile(self)

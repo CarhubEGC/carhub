@@ -3,7 +3,7 @@ from sqlalchemy import func
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataSet
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile, HubfileDownloadRecord, HubfileViewRecord
 
@@ -15,15 +15,15 @@ class HubfileRepository(BaseRepository):
     def get_owner_user_by_hubfile(self, hubfile: Hubfile) -> User:
         return (
             db.session.query(User)
-            .join(DataSet)
+            .join(BaseDataSet)
             .join(FeatureModel)
             .join(Hubfile)
             .filter(Hubfile.id == hubfile.id)
             .first()
         )
 
-    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> DataSet:
-        return db.session.query(DataSet).join(FeatureModel).join(Hubfile).filter(Hubfile.id == hubfile.id).first()
+    def get_dataset_by_hubfile(self, hubfile: Hubfile) -> BaseDataSet:
+        return db.session.query(BaseDataSet).join(FeatureModel).join(Hubfile).filter(Hubfile.id == hubfile.id).first()
 
 
 class HubfileViewRecordRepository(BaseRepository):

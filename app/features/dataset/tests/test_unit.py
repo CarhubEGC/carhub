@@ -18,7 +18,7 @@ from app.features.dataset import repositories as dataset_repositories
 from app.features.dataset import routes, seeders
 from app.features.dataset import services as dataset_services
 from app.features.dataset.forms import DataSetEditForm, DataSetForm, FeatureModelForm
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.dataset.services import DataSetService, SizeService, calculate_checksum_and_size
 from app.features.zenodo import services as zenodo_services
 
@@ -65,19 +65,19 @@ def test_convert_publication_type_falls_back_to_none_for_unknown_values():
 def test_get_cleaned_publication_type_humanises_the_enum_name():
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(publication_type=PublicationType.DATA_MANAGEMENT_PLAN))
 
-    assert DataSet.get_cleaned_publication_type(dataset) == "Data Management Plan"
+    assert BaseDataSet.get_cleaned_publication_type(dataset) == "Data Management Plan"
 
 
 def test_get_zenodo_url_is_none_without_a_dataset_doi():
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi=None))
 
-    assert DataSet.get_zenodo_url(dataset) is None
+    assert BaseDataSet.get_zenodo_url(dataset) is None
 
 
 def test_get_zenodo_url_is_none_without_a_deposition_id():
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=None, dataset_doi="10.1234/dataset1"))
 
-    assert DataSet.get_zenodo_url(dataset) is None
+    assert BaseDataSet.get_zenodo_url(dataset) is None
 
 
 @pytest.mark.parametrize(
@@ -96,7 +96,7 @@ def test_get_zenodo_url_points_at_the_configured_deposition_record(monkeypatch, 
         monkeypatch.setenv("ZENODO_API_URL", api_url)
     dataset = SimpleNamespace(ds_meta_data=SimpleNamespace(deposition_id=42, dataset_doi="10.1234/dataset1"))
 
-    assert DataSet.get_zenodo_url(dataset) == expected
+    assert BaseDataSet.get_zenodo_url(dataset) == expected
 
 
 def test_files_and_sizes_are_aggregated_across_feature_models():
@@ -107,9 +107,9 @@ def test_files_and_sizes_are_aggregated_across_feature_models():
         ]
     )
 
-    assert DataSet.get_files_count(dataset) == 3
-    assert DataSet.get_file_total_size(dataset) == 1024
-    assert len(DataSet.files(dataset)) == 3
+    assert BaseDataSet.get_files_count(dataset) == 3
+    assert BaseDataSet.get_file_total_size(dataset) == 1024
+    assert len(BaseDataSet.files(dataset)) == 3
 
 
 def test_publication_type_none_is_the_documented_default_value():
@@ -121,7 +121,7 @@ def test_publication_type_none_is_the_documented_default_value():
 def metadata_edit():
     metadata = DSMetaData(title="Original", description="Description", tags=None, version_major=1, version_minor=2)
     metadata.authors = [Author(name="Original author", affiliation=None, orcid=None)]
-    dataset = DataSet(id=42, ds_meta_data=metadata)
+    dataset = BaseDataSet(id=42, ds_meta_data=metadata)
     form = Mock(spec=DataSetForm)
     form.get_dsmetadata.return_value = {"title": "Original", "description": "Description", "tags": ""}
     form.get_authors.return_value = [{"name": "Original author", "affiliation": "", "orcid": ""}]
@@ -356,7 +356,7 @@ def test_update_deposition_metadata_only_republishes_successful_edits(monkeypatc
     http.post.return_value.status_code = edit_status
     http.put.return_value.status_code = update_status
     monkeypatch.setattr(dataset_services, "requests", http)
-    dataset = DataSet(ds_meta_data=DSMetaData(deposition_id=42, publication_type=PublicationType.BOOK))
+    dataset = BaseDataSet(ds_meta_data=DSMetaData(deposition_id=42, publication_type=PublicationType.BOOK))
     form = Mock()
     form.get_dsmetadata.return_value = {"title": "Models", "description": "Description", "tags": "cars"}
     form.get_authors.return_value = [{"name": "Ada", "affiliation": "University", "orcid": ""}]
@@ -738,7 +738,7 @@ def test_dataset_view_cookie_is_reused_and_recorded_once(monkeypatch, cookie, ex
     service = dataset_services.DSViewRecordService()
     service.repository = Mock()
     service.repository.the_record_exists.return_value = exists
-    dataset = DataSet(id=42)
+    dataset = BaseDataSet(id=42)
     monkeypatch.setattr(dataset_services, "request", SimpleNamespace(cookies={"view_cookie": cookie}))
     monkeypatch.setattr(dataset_services.uuid, "uuid4", lambda: "generated")
 
@@ -783,7 +783,7 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
         authors=[Author(name="Ada")],
     )
     created = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    dataset = DataSet(id=42, ds_meta_data=metadata, created_at=created)
+    dataset = BaseDataSet(id=42, ds_meta_data=metadata, created_at=created)
     monkeypatch.setenv("DOMAIN", "example.test")
     with Flask(__name__).test_request_context(base_url="https://example.test"):
         result = dataset.to_dict()
@@ -802,7 +802,7 @@ def test_dataset_to_dict_exposes_revision_authors_and_download_url(monkeypatch):
 def test_delete_dataset_removes_and_commits_model(monkeypatch):
     db = Mock()
     monkeypatch.setattr(dataset_models, "db", db)
-    dataset = DataSet(id=42)
+    dataset = BaseDataSet(id=42)
 
     dataset.delete()
 
@@ -856,9 +856,9 @@ def test_dataset_repository_filters_doi_and_owner(method, arguments, terminal, s
     doi = DSMetaData.dataset_doi.isnot(None) if synced else DSMetaData.dataset_doi.is_(None)
     assert conditions[-1].compare(doi)
     if arguments:
-        assert conditions[0].compare(DataSet.user_id == 7)
+        assert conditions[0].compare(BaseDataSet.user_id == 7)
     if len(arguments) == 2:
-        assert conditions[1].compare(DataSet.id == 42)
+        assert conditions[1].compare(BaseDataSet.id == 42)
     if method == "latest_synchronized":
         query.limit.assert_called_once_with(5)
         assert str(query.order_by.call_args.args[0]) == "id DESC"
@@ -875,10 +875,10 @@ def test_dataset_repository_paginates_and_counts_by_owner():
 
     assert repository.paginate_for_user(7, 2, 5) is ordered.paginate.return_value
     ordered.paginate.assert_called_once_with(page=2, per_page=5, error_out=False)
-    assert filtered.order_by.call_args.args[0].compare(DataSet.created_at.desc())
+    assert filtered.order_by.call_args.args[0].compare(BaseDataSet.created_at.desc())
     assert repository.count_for_user(7) is filtered.count.return_value
     assert len(query.filter.call_args_list) == 2
-    assert all(entry.args[0].compare(DataSet.user_id == 7) for entry in query.filter.call_args_list)
+    assert all(entry.args[0].compare(BaseDataSet.user_id == 7) for entry in query.filter.call_args_list)
 
 
 @pytest.mark.parametrize(
@@ -929,7 +929,7 @@ def test_view_repository_uses_same_identity_for_lookup_and_creation(monkeypatch,
     monkeypatch.setattr(dataset_repositories, "current_user", user)
     create = Mock()
     monkeypatch.setattr(repository, "create", create)
-    dataset = DataSet(id=42)
+    dataset = BaseDataSet(id=42)
     identity = {"user_id": 7 if authenticated else None, "dataset_id": 42, "view_cookie": "cookie"}
 
     assert repository.the_record_exists(dataset, "cookie") is query.filter_by.return_value.first.return_value

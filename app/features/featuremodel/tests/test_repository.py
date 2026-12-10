@@ -4,7 +4,7 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 
 pytestmark = pytest.mark.repository
@@ -22,7 +22,7 @@ def _make_dataset():
     )
     db.session.add_all([user, ds_meta_data])
     db.session.flush()
-    dataset = DataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
+    dataset = BaseDataSet(user_id=user.id, ds_meta_data_id=ds_meta_data.id)
     db.session.add(dataset)
     db.session.commit()
     return dataset

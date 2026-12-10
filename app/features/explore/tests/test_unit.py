@@ -4,7 +4,7 @@ from unittest.mock import Mock
 import pytest
 from sqlalchemy.orm import Query
 
-from app.features.dataset.models import DataSet
+from app.features.dataset.models import BaseDataSet
 from app.features.explore import routes
 from app.features.explore.repositories import ExploreRepository
 from app.features.explore.services import ExploreService
@@ -18,7 +18,7 @@ pytestmark = pytest.mark.unit
 )
 def test_repository_builds_search_query_without_executing_sql(monkeypatch, sorting, publication_type, tags, order):
     repository = ExploreRepository()
-    repository.model = SimpleNamespace(query=Query([DataSet]), created_at=DataSet.created_at)
+    repository.model = SimpleNamespace(query=Query([BaseDataSet]), created_at=BaseDataSet.created_at)
     result = [object()]
 
     def all_rows(query):

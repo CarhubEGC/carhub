@@ -10,7 +10,7 @@ from flask import request
 from splent_framework.services.BaseService import BaseService
 
 from app.features.auth.services import AuthenticationService
-from app.features.dataset.models import Author, DataSet, DataSetRevision, DSMetaData, DSViewRecord
+from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, DSMetaData, DSViewRecord
 from app.features.dataset.repositories import (
     AuthorRepository,
     DataSetRepository,
@@ -50,7 +50,7 @@ class DataSetService(BaseService):
         self.dsviewrecord_repostory = DSViewRecordRepository()
         self.hubfileviewrecord_repository = HubfileViewRecordRepository()
 
-    def move_feature_models(self, dataset: DataSet):
+    def move_feature_models(self, dataset: BaseDataSet):
         current_user = AuthenticationService().get_authenticated_user()
         source_dir = current_user.temp_folder()
 
@@ -63,13 +63,13 @@ class DataSetService(BaseService):
             data_set_filename = feature_model.fm_meta_data.data_set_filename
             shutil.move(os.path.join(source_dir, data_set_filename), dest_dir)
 
-    def get_synchronized(self, current_user_id: int) -> DataSet:
+    def get_synchronized(self, current_user_id: int) -> BaseDataSet:
         return self.repository.get_synchronized(current_user_id)
 
-    def get_unsynchronized(self, current_user_id: int) -> DataSet:
+    def get_unsynchronized(self, current_user_id: int) -> BaseDataSet:
         return self.repository.get_unsynchronized(current_user_id)
 
-    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> DataSet:
+    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> BaseDataSet:
         return self.repository.get_unsynchronized_dataset(current_user_id, dataset_id)
 
     def latest_synchronized(self):
@@ -90,7 +90,7 @@ class DataSetService(BaseService):
     def total_dataset_views(self) -> int:
         return self.dsviewrecord_repostory.total_dataset_views()
 
-    def create_from_form(self, form, current_user) -> DataSet:
+    def create_from_form(self, form, current_user) -> BaseDataSet:
         main_author = {
             "name": f"{current_user.profile.surname}, {current_user.profile.name}",
             "affiliation": current_user.profile.affiliation,
@@ -134,7 +134,7 @@ class DataSetService(BaseService):
     def update_dsmetadata(self, id, **kwargs):
         return self.dsmetadata_repository.update(id, **kwargs)
 
-    def update_metadata(self, dataset: DataSet, form, editor_id: int) -> None:
+    def update_metadata(self, dataset: BaseDataSet, form, editor_id: int) -> None:
         metadata = dataset.ds_meta_data
         values = form.get_dsmetadata()
         new_authors = form.get_authors()
@@ -170,7 +170,7 @@ class DataSetService(BaseService):
             self.repository.session.rollback()
             raise
 
-    def update_deposition_metadata(self, dataset: DataSet, form) -> None:
+    def update_deposition_metadata(self, dataset: BaseDataSet, form) -> None:
         from app.features.zenodo.services import ZenodoService
 
         zenodo = ZenodoService()
@@ -313,7 +313,7 @@ class DataSetService(BaseService):
 
         return {"status": "ok", "code": 200, "message": "Everything works!"}
 
-    def build_download_archive(self, dataset: DataSet) -> tuple[str, str]:
+    def build_download_archive(self, dataset: BaseDataSet) -> tuple[str, str]:
         """Zip the dataset's uploaded files and return ``(zip_path, filename)``.
 
         ``zip_path`` lives under a fresh tempdir; the caller is responsible for
@@ -339,7 +339,7 @@ class DataSetService(BaseService):
 
         return tmp_dir, zip_name
 
-    def get_uvlhub_doi(self, dataset: DataSet) -> str:
+    def get_uvlhub_doi(self, dataset: BaseDataSet) -> str:
         domain = os.getenv("DOMAIN", "localhost")
         return f"http://{domain}/doi/{dataset.ds_meta_data.dataset_doi}"
 
@@ -381,13 +381,13 @@ class DSViewRecordService(BaseService):
     def __init__(self):
         super().__init__(DSViewRecordRepository())
 
-    def the_record_exists(self, dataset: DataSet, user_cookie: str):
+    def the_record_exists(self, dataset: BaseDataSet, user_cookie: str):
         return self.repository.the_record_exists(dataset, user_cookie)
 
-    def create_new_record(self, dataset: DataSet, user_cookie: str) -> DSViewRecord:
+    def create_new_record(self, dataset: BaseDataSet, user_cookie: str) -> DSViewRecord:
         return self.repository.create_new_record(dataset, user_cookie)
 
-    def create_cookie(self, dataset: DataSet) -> str:
+    def create_cookie(self, dataset: BaseDataSet) -> str:
 
         user_cookie = request.cookies.get("view_cookie")
         if not user_cookie:

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import db
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import BaseDataSet, DSMetaData, PublicationType
 from app.features.profile.repositories import UserProfileRepository
 
 pytestmark = pytest.mark.integration
@@ -30,7 +30,7 @@ def make_dataset(user_id, title, created_at):
     )
     db.session.add(meta)
     db.session.flush()
-    db.session.add(DataSet(user_id=user_id, ds_meta_data_id=meta.id, created_at=created_at))
+    db.session.add(BaseDataSet(user_id=user_id, ds_meta_data_id=meta.id, created_at=created_at))
     db.session.commit()
 
 

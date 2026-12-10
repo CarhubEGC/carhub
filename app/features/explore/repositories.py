@@ -4,13 +4,13 @@ import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import or_
 
-from app.features.dataset.models import Author, DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel, FMMetaData
 
 
 class ExploreRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataSet)
 
     def filter(self, query="", sorting="newest", publication_type="any", tags=[], **kwargs):
         # Normalize and remove unwanted characters
@@ -32,9 +32,9 @@ class ExploreRepository(BaseRepository):
             filters.append(DSMetaData.tags.ilike(f"%{word}%"))
 
         datasets = (
-            self.model.query.join(DataSet.ds_meta_data)
+            self.model.query.join(BaseDataSet.ds_meta_data)
             .join(DSMetaData.authors)
-            .join(DataSet.feature_models)
+            .join(BaseDataSet.feature_models)
             .join(FeatureModel.fm_meta_data)
             .filter(or_(*filters))
             .filter(DSMetaData.dataset_doi.isnot(None))  # Exclude datasets with empty dataset_doi

@@ -2,7 +2,7 @@ from flask_wtf import FlaskForm
 from wtforms import FieldList, FormField, SelectField, StringField, SubmitField, TextAreaField
 from wtforms.validators import URL, DataRequired, Optional
 
-from app.features.dataset.models import PublicationType
+from app.features.dataset.models import PublicationType, DataSetType
 
 
 class AuthorForm(FlaskForm):
@@ -67,6 +67,12 @@ class DataSetForm(FlaskForm):
     tags = StringField("Tags (separated by commas)")
     authors = FieldList(FormField(AuthorForm))
     feature_models = FieldList(FormField(FeatureModelForm), min_entries=1)
+
+    type = SelectField(
+            "Type",
+            choices=[(t.value, t.name.replace("_", " ").title()) for t in DataSetType],
+            validators=[DataRequired()],
+    )
 
     submit = SubmitField("Submit")
 
