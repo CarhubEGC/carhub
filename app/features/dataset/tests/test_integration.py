@@ -16,7 +16,7 @@ from bs4 import BeautifulSoup
 from flask import Flask
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, PublicationType, UvlDataSet
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
@@ -374,6 +374,24 @@ def test_upload_dataset_rejects_a_form_that_fails_validation(test_client):
     assert "desc" in errors
 
 
+@pytest.mark.parametrize("dataset_type, error_field", [("car_data_set", "type"), ("uvl_data_set", "feature_models")])
+def test_uvl_upload_rejects_car_datasets_and_csv_files(test_client, dataset_type, error_field):
+    _signup(test_client)
+    response = test_client.post(
+        "/dataset/upload",
+        data={
+            "title": "Cars",
+            "desc": "Description",
+            "publication_type": "other",
+            "type": dataset_type,
+            "feature_models-0-data_set_filename": "cars.csv",
+        },
+    )
+
+    assert response.status_code == 400
+    assert error_field in response.json["message"]
+
+
 def test_upload_uvl_dataset_persists_file_and_metadata(test_client, monkeypatch, tmp_path):
     monkeypatch.setenv("WORKING_DIR", str(tmp_path))
     monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
@@ -399,6 +417,7 @@ def test_upload_uvl_dataset_persists_file_and_metadata(test_client, monkeypatch,
     assert response.status_code == 200, response.json
     with test_client.application.app_context():
         dataset = BaseDataSet.query.one()
+        assert isinstance(dataset, UvlDataSet)
         dataset_id = dataset.id
         feature_model = dataset.feature_models[0]
         assert feature_model.fm_meta_data.publication_type is PublicationType.JOURNAL_ARTICLE

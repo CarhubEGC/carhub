@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
 from wtforms import FieldList, FormField, SelectField, StringField, SubmitField, TextAreaField
-from wtforms.validators import URL, DataRequired, Optional
+from wtforms.validators import URL, DataRequired, Optional, Regexp
 
 from app.features.dataset.models import DataSetType, PublicationType
 
@@ -23,7 +23,9 @@ class AuthorForm(FlaskForm):
 
 
 class FeatureModelForm(FlaskForm):
-    data_set_filename = StringField("UVL Filename", validators=[DataRequired()])
+    data_set_filename = StringField(
+        "UVL Filename", validators=[DataRequired(), Regexp(r".*\.uvl\Z", message="Select a UVL file.")]
+    )
     title = StringField("Title", validators=[Optional()])
     desc = TextAreaField("Description", validators=[Optional()])
     publication_type = SelectField(
@@ -70,7 +72,7 @@ class DataSetForm(FlaskForm):
 
     type = SelectField(
         "Type",
-        choices=[(t.value, t.name.replace("_", " ").title()) for t in DataSetType],
+        choices=[(DataSetType.UVL.value, "UVL")],
         validators=[DataRequired()],
     )
 
