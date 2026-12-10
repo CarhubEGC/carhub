@@ -36,6 +36,7 @@ class DataSetSeeder(BaseSeeder):
                 publication_type=PublicationType.DATA_MANAGEMENT_PLAN,
                 publication_doi=f"10.1234/dataset{i+1}",
                 dataset_doi=f"10.1234/dataset{i+1}",
+                publication_date=datetime.now(timezone.utc).date(),
                 tags="tag1, tag2",
                 ds_metrics_id=seeded_ds_metrics.id,
             )

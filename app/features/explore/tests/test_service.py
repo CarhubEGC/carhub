@@ -28,6 +28,7 @@ def _make_dataset(title, description, author_name, tags, created_at, publication
         title=title,
         description=description,
         publication_type=publication_type,
+        publication_date=created_at.date(),
         dataset_doi="10.1234/default",
         tags=tags,
         ds_metrics=DSMetrics(number_of_models=str(models), number_of_features=str(features)),

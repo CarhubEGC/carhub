@@ -1,7 +1,7 @@
 """Dataset unit tests with mocked persistence and isolated temporary files."""
 
 import hashlib
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -252,6 +252,7 @@ def dataset_upload(monkeypatch, tmp_path):
     zenodo = Mock()
     zenodo.create_new_deposition.return_value = {"id": 71, "conceptrecid": "70"}
     zenodo.get_doi.return_value = "10.5072/example"
+    zenodo.publish_deposition.return_value = {"metadata": {"publication_date": "2024-02-21"}}
     monkeypatch.setattr(zenodo_services, "ZenodoService", Mock(return_value=zenodo))
     monkeypatch.setattr(service, "create_from_form", Mock(return_value=dataset))
     monkeypatch.setattr(service, "move_feature_models", Mock())
@@ -278,7 +279,7 @@ def test_upload_dataset_publishes_files_and_records_doi(dataset_upload):
     zenodo.get_doi.assert_called_once_with(71)
     assert [entry.kwargs for entry in service.update_dsmetadata.call_args_list] == [
         {"deposition_id": 71},
-        {"dataset_doi": "10.5072/example"},
+        {"dataset_doi": "10.5072/example", "publication_date": date(2024, 2, 21)},
     ]
     assert not temp_folder.exists()
 

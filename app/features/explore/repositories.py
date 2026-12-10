@@ -1,5 +1,5 @@
 import re
-from datetime import date, datetime, time, timedelta
+from datetime import date
 
 import unidecode
 from splent_framework.repositories.BaseRepository import BaseRepository
@@ -119,9 +119,9 @@ class ExploreRepository(BaseRepository):
         if start_date and end_date and start_date > end_date:
             raise ValueError("date_from cannot be later than date_to")
         if start_date:
-            datasets = datasets.filter(self.model.created_at >= datetime.combine(start_date, time.min))
+            datasets = datasets.filter(DSMetaData.publication_date >= start_date)
         if end_date:
-            datasets = datasets.filter(self.model.created_at < datetime.combine(end_date + timedelta(days=1), time.min))
+            datasets = datasets.filter(DSMetaData.publication_date <= end_date)
 
         minimum_models = self._parse_count(min_models, "min_models")
         maximum_models = self._parse_count(max_models, "max_models")

@@ -1,6 +1,7 @@
 import logging
 import os
 import uuid
+from datetime import date, datetime, timezone
 from typing import Optional
 
 import requests
@@ -135,6 +136,11 @@ class DataSetService(BaseService):
             "upload_type": "dataset" if publication_type.value == "none" else "publication",
             **({"publication_type": publication_type.value} if publication_type.value != "none" else {}),
             "description": values["description"],
+            **(
+                {"publication_date": dataset.ds_meta_data.publication_date.isoformat()}
+                if getattr(dataset.ds_meta_data, "publication_date", None)
+                else {}
+            ),
             "creators": creators,
             "keywords": ["uvlhub"] if not tags else tags.split(", ") + ["uvlhub"],
             "related_identifiers": (
@@ -180,9 +186,21 @@ class DataSetService(BaseService):
         try:
             self.update_dsmetadata(dataset.ds_meta_data_id, deposition_id=deposition_id)
             upload_files(zenodo, deposition_id)
-            zenodo.publish_deposition(deposition_id)
+            published = zenodo.publish_deposition(deposition_id)
             deposition_doi = zenodo.get_doi(deposition_id)
-            self.update_dsmetadata(dataset.ds_meta_data_id, dataset_doi=deposition_doi)
+            publication_metadata = published.get("metadata") if isinstance(published, dict) else None
+            publication_date = (
+                publication_metadata.get("publication_date") if isinstance(publication_metadata, dict) else None
+            )
+            try:
+                date_published = date.fromisoformat(publication_date) if publication_date else None
+            except (TypeError, ValueError):
+                date_published = None
+            self.update_dsmetadata(
+                dataset.ds_meta_data_id,
+                dataset_doi=deposition_doi,
+                publication_date=(date_published or datetime.now(timezone.utc).date()) if deposition_doi else None,
+            )
         except Exception as exc:
             logger.exception("Could not publish deposition %s", deposition_id)
             return f"could not upload files to Zenodo and update DOI: {exc}"

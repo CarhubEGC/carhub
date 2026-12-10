@@ -1,6 +1,6 @@
 """Repository-level tests for explore — the dataset search query against the DB."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 import pytest
 
@@ -46,12 +46,14 @@ def _make_dataset(
     number_of_models=None,
     number_of_features=None,
     feature_model_count=None,
+    publication_date=None,
 ):
     ds_meta_data = DSMetaData(
         title=title,
         description=description,
         publication_type=publication_type,
         dataset_doi=dataset_doi,
+        publication_date=publication_date,
         tags=tags,
         ds_metrics=(
             DSMetrics(number_of_models=str(number_of_models), number_of_features=str(number_of_features))
@@ -104,6 +106,7 @@ def _seed_corpus():
         author_orcid="0000-0001-1111-1111",
         tags="iot,home",
         created_at=datetime(2024, 1, 1),
+        publication_date=date(2024, 1, 15),
         publication_type=PublicationType.JOURNAL_ARTICLE,
         number_of_models=2,
         number_of_features=20,
@@ -116,6 +119,7 @@ def _seed_corpus():
         author_orcid="0000-0002-2222-2222",
         tags="automotive",
         created_at=datetime(2024, 2, 1),
+        publication_date=date(2024, 2, 10),
         publication_type=PublicationType.BOOK,
         number_of_models=5,
         number_of_features=50,
@@ -128,6 +132,7 @@ def _seed_corpus():
         author_orcid="0000-0003-3333-3333",
         tags="finance",
         created_at=datetime(2024, 3, 1),
+        publication_date=date(2024, 3, 15),
         publication_type=PublicationType.JOURNAL_ARTICLE,
         number_of_models=5,
         number_of_features=30,
@@ -290,7 +295,8 @@ def test_author_filter_matches_name_affiliation_or_orcid(test_app, clean_databas
 def test_date_range_includes_both_selected_days(test_app, clean_database):
     with test_app.app_context():
         _seed_corpus()
-        assert _titles(ExploreRepository().filter(date_from="2024-02-01", date_to="2024-02-01")) == ["Car Configurator"]
+        assert _titles(ExploreRepository().filter(date_from="2024-02-10", date_to="2024-02-10")) == ["Car Configurator"]
+        assert _titles(ExploreRepository().filter(date_from="2024-02-01", date_to="2024-02-01")) == []
         assert _titles(ExploreRepository().filter(date_from="2024-02-01")) == [
             "Home Banking",
             "Car Configurator",
@@ -315,7 +321,7 @@ def test_advanced_filters_combine_together(test_app, clean_database):
             tags=["iot", "finance"],
             author="Finance Research",
             date_from="2024-01-01",
-            date_to="2024-03-01",
+            date_to="2024-03-31",
             min_models="2",
             max_models="3",
         )

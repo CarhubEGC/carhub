@@ -1,4 +1,5 @@
 import hashlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 from splent_framework.seeders.BaseSeeder import BaseSeeder
@@ -35,6 +36,7 @@ class CarDataSetSeeder(BaseSeeder):
                 description="Fictional cars with examples of the four supported fuel types.",
                 publication_type=PublicationType.NONE,
                 dataset_doi=SAMPLE_CAR_DOI,
+                publication_date=datetime.now(timezone.utc).date(),
                 tags="cars, examples",
                 authors=[Author(name="CarHub examples")],
             ),
