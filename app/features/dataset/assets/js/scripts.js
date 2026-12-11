@@ -122,12 +122,24 @@ var currentId = 0;
             upload_error.style.display = 'none';
         }
 
-        function write_upload_error(error_message) {
+        function write_upload_error(error_message, field = '') {
+            if (error_message && typeof error_message === 'object') {
+                Object.entries(error_message).forEach(([key, value]) => {
+                    const label = Array.isArray(error_message) && typeof value === 'string'
+                        ? field
+                        : [field, key].filter(Boolean).join('.');
+                    write_upload_error(value, label);
+                });
+                return;
+            }
+
             let upload_error = document.getElementById("upload_error");
             let alert = document.createElement('p');
             alert.style.margin = '0';
             alert.style.padding = '0';
-            alert.textContent = 'Upload error: ' + error_message;
+            alert.textContent = field
+                ? `Upload error: ${field}: ${error_message}`
+                : 'Upload error: ' + error_message;
             upload_error.appendChild(alert);
             upload_error.style.display = 'block';
         }
@@ -218,7 +230,7 @@ var currentId = 0;
                                     });
                                 } else {
                                     response.json().then(data => {
-                                        console.error('Error: ' + data.message);
+                                        console.error('Upload error:', data.message);
                                         hide_loading();
 
                                         write_upload_error(data.message);
