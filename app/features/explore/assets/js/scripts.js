@@ -4,20 +4,19 @@ function on_explore_page() {
     return document.getElementById('filters') !== null;
 }
 
+function escapeExploreHtml(value) {
+    const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'};
+    return String(value ?? '').replace(/[&<>"']/g, character => entities[character]);
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     if (!on_explore_page()) return;
     send_query();
 });
 
 function send_query() {
-
-    console.log("send query...")
-
-    document.getElementById('results').innerHTML = '';
-    document.getElementById("results_not_found").style.display = "none";
-    console.log("hide not found icon");
-
-    const filters = document.querySelectorAll('#filters input, #filters select, #filters [type="radio"]');
+    document.getElementById('results_not_found').style.display = 'none';
+    const filters = document.querySelectorAll('#filters input, #filters select');
 
     // Sequencing guard: each new query supersedes the previous one, so the
     // in-flight request is aborted before a new one starts. Only the latest
@@ -25,21 +24,41 @@ function send_query() {
     let inFlightController = null;
 
     filters.forEach(filter => {
-        // Selects and radios do not fire "input" on every browser (Chrome only
-        // fires "change" for a programmatic option click), so both events run
-        // the search. When a control fires both, the abort guard collapses
-        // them into a single repaint.
         ['input', 'change'].forEach(eventType => filter.addEventListener(eventType, () => {
             const csrfToken = document.getElementById('csrf_token').value;
+            const tags = document.getElementById('tags').value
+                .split(',')
+                .map(tag => tag.trim())
+                .filter(Boolean);
 
             const searchCriteria = {
                 csrf_token: csrfToken,
                 query: document.querySelector('#query').value,
                 publication_type: document.querySelector('#publication_type').value,
+                dataset_type: document.querySelector('#dataset_type').value,
                 sorting: document.querySelector('[name="sorting"]:checked').value,
+                tags,
+                author: document.getElementById('author').value.trim(),
+                date_from: document.getElementById('date_from').value,
+                date_to: document.getElementById('date_to').value,
+                min_models: document.getElementById('min_models').value,
+                max_models: document.getElementById('max_models').value,
             };
 
-            console.log(document.querySelector('#publication_type').value);
+            const urlParams = new URLSearchParams();
+            Object.entries(searchCriteria).forEach(([key, value]) => {
+                if (key === 'csrf_token' || key === 'tags' || value === '' ||
+                    (['publication_type', 'dataset_type'].includes(key) && value === 'any') ||
+                    (key === 'sorting' && value === 'newest')) return;
+                urlParams.set(key, value);
+            });
+            tags.forEach(tag => urlParams.append('tags', tag));
+            const serializedFilters = urlParams.toString();
+            window.history.replaceState(
+                null,
+                '',
+                `${window.location.pathname}${serializedFilters ? `?${serializedFilters}` : ''}${window.location.hash}`
+            );
 
             if (inFlightController !== null) {
                 inFlightController.abort();
@@ -54,10 +73,12 @@ function send_query() {
                 body: JSON.stringify(searchCriteria),
                 signal: inFlightController.signal,
             })
-                .then(response => response.json())
+                .then(response => {
+                    if (!response.ok) throw new Error(`Search failed (${response.status})`);
+                    return response.json();
+                })
                 .then(data => {
 
-                    console.log(data);
                     document.getElementById('results').innerHTML = '';
 
                     // results counter
@@ -66,7 +87,6 @@ function send_query() {
                     document.getElementById('results_number').textContent = `${resultCount} ${resultText} found`;
 
                     if (resultCount === 0) {
-                        console.log("show not found icon");
                         document.getElementById("results_not_found").style.display = "block";
                     } else {
                         document.getElementById("results_not_found").style.display = "none";
@@ -80,12 +100,16 @@ function send_query() {
                             <div class="card">
                                 <div class="card-body">
                                     <div class="d-flex align-items-center justify-content-between">
-                                        <h3><a href="${dataset.url}">${dataset.title}</a></h3>
+                                        <h3><a href="${escapeExploreHtml(dataset.url)}">${escapeExploreHtml(dataset.title)}</a></h3>
                                         <div>
-                                            <span class="badge bg-primary" style="cursor: pointer;" onclick="set_publication_type_as_query('${dataset.publication_type}')">${dataset.publication_type}</span>
+                                            <span class="badge bg-secondary">${escapeExploreHtml(dataset.type_label)}</span>
+                                            <span class="badge bg-primary" style="cursor: pointer;" data-publication-filter>${escapeExploreHtml(dataset.publication_type)}</span>
                                         </div>
                                     </div>
                                     <p class="text-secondary">${formatDate(dataset.created_at)}</p>
+                                    <p class="text-secondary">
+                                        ${dataset.downloads} downloads · ${dataset.views} unique views
+                                    </p>
 
                                     <div class="row mb-2">
 
@@ -95,7 +119,7 @@ function send_query() {
                                             </span>
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            <p class="card-text">${dataset.description}</p>
+                                            <p class="card-text">${escapeExploreHtml(dataset.description)}</p>
                                         </div>
 
                                     </div>
@@ -109,7 +133,7 @@ function send_query() {
                                         </div>
                                         <div class="col-md-8 col-12">
                                             ${dataset.authors.map(author => `
-                                                <p class="p-0 m-0">${author.name}${author.affiliation ? ` (${author.affiliation})` : ''}${author.orcid ? ` (${author.orcid})` : ''}</p>
+                                                <p class="p-0 m-0">${escapeExploreHtml(author.name)}${author.affiliation ? ` (${escapeExploreHtml(author.affiliation)})` : ''}${author.orcid ? ` (${escapeExploreHtml(author.orcid)})` : ''}</p>
                                             `).join('')}
                                         </div>
 
@@ -123,7 +147,7 @@ function send_query() {
                                             </span>
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            ${dataset.tags.map(tag => `<span class="badge bg-primary me-1" style="cursor: pointer;" onclick="set_tag_as_query('${tag}')">${tag}</span>`).join('')}
+                                            ${dataset.tags.map(tag => `<span class="badge bg-primary me-1" style="cursor: pointer;" data-tag-filter>${escapeExploreHtml(tag)}</span>`).join('')}
                                         </div>
 
                                     </div>
@@ -134,7 +158,7 @@ function send_query() {
 
                                         </div>
                                         <div class="col-md-8 col-12">
-                                            <a href="${dataset.url}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
+                                            <a href="${escapeExploreHtml(dataset.url)}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
                                                 View dataset
                                             </a>
                                             <a href="/dataset/download/${dataset.id}" class="btn btn-outline-primary btn-sm" id="search" style="border-radius: 5px;">
@@ -149,14 +173,19 @@ function send_query() {
                             </div>
                         `;
 
+                        card.querySelector('[data-publication-filter]').addEventListener('click', event => {
+                            set_publication_type_as_query(event.currentTarget.textContent);
+                        });
+                        card.querySelectorAll('[data-tag-filter]').forEach(tag => {
+                            tag.addEventListener('click', event => set_tag_as_query(event.currentTarget.textContent));
+                        });
                         document.getElementById('results').appendChild(card);
                     });
                 })
                 .catch(error => {
                     // Aborted requests are superseded queries, not failures.
-                    if (error.name !== 'AbortError') {
-                        throw error;
-                    }
+                    if (error.name === 'AbortError') return;
+                    console.error(error);
                 });
         }));
     });
@@ -169,9 +198,11 @@ function formatDate(dateString) {
 }
 
 function set_tag_as_query(tagName) {
-    const queryInput = document.getElementById('query');
-    queryInput.value = tagName.trim();
-    queryInput.dispatchEvent(new Event('input', {bubbles: true}));
+    const tagsInput = document.getElementById('tags');
+    const tags = tagsInput.value.split(',').map(tag => tag.trim()).filter(Boolean);
+    if (!tags.includes(tagName.trim())) tags.push(tagName.trim());
+    tagsInput.value = tags.join(', ');
+    tagsInput.dispatchEvent(new Event('input', {bubbles: true}));
 }
 
 function set_publication_type_as_query(publicationType) {
@@ -193,44 +224,19 @@ if (document.getElementById('clear-filters')) {
 }
 
 function clearFilters() {
-
-    // Reset the search query
-    let queryInput = document.querySelector('#query');
-    queryInput.value = "";
-    // queryInput.dispatchEvent(new Event('input', {bubbles: true}));
-
-    // Reset the publication type to its default value
-    let publicationTypeSelect = document.querySelector('#publication_type');
-    publicationTypeSelect.value = "any"; // replace "any" with whatever your default value is
-    // publicationTypeSelect.dispatchEvent(new Event('input', {bubbles: true}));
-
-    // Reset the sorting option
-    let sortingOptions = document.querySelectorAll('[name="sorting"]');
-    sortingOptions.forEach(option => {
-        option.checked = option.value == "newest"; // replace "default" with whatever your default value is
-        // option.dispatchEvent(new Event('input', {bubbles: true}));
+    document.querySelectorAll('#filters input:not([type="hidden"])').forEach(input => {
+        if (input.type === 'radio') {
+            input.checked = input.value === 'newest';
+        } else {
+            input.value = '';
+        }
     });
-
-    // Perform a new search with the reset filters
-    queryInput.dispatchEvent(new Event('input', {bubbles: true}));
+    document.getElementById('publication_type').value = 'any';
+    document.getElementById('dataset_type').value = 'any';
+    document.getElementById('query').dispatchEvent(new Event('input', {bubbles: true}));
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-
     if (!on_explore_page()) return;
-
-    let urlParams = new URLSearchParams(window.location.search);
-    let queryParam = urlParams.get('query');
-
-    if (queryParam && queryParam.trim() !== '') {
-
-        const queryInput = document.getElementById('query');
-        queryInput.value = queryParam
-        queryInput.dispatchEvent(new Event('input', {bubbles: true}));
-        console.log("throw event");
-
-    } else {
-        const queryInput = document.getElementById('query');
-        queryInput.dispatchEvent(new Event('input', {bubbles: true}));
-    }
+    document.getElementById('query').dispatchEvent(new Event('input', {bubbles: true}));
 });

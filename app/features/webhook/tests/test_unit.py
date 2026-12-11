@@ -5,11 +5,14 @@ start a container, touch the docker socket or run a real deployment command.
 """
 
 import subprocess
+from types import SimpleNamespace
+from unittest.mock import Mock, call
 
 import pytest
 from werkzeug.exceptions import HTTPException
 
 import docker
+from app.features.webhook import routes
 from app.features.webhook import services as webhook_services
 from app.features.webhook.services import WebhookService
 
@@ -184,3 +187,57 @@ def test_restart_container_spawns_restart_script(monkeypatch):
     service.restart_container(container)
 
     assert recorded["argv"] == ["/bin/sh", "/workspace/scripts/restart_container.sh", "deadbeef"]
+
+
+def test_docker_client_is_created_lazily_and_reused(monkeypatch):
+    factory = Mock()
+    monkeypatch.setattr(webhook_services, "client", None)
+    monkeypatch.setattr(docker, "from_env", factory)
+
+    assert webhook_services._docker_client() is factory.return_value
+    assert webhook_services._docker_client() is factory.return_value
+    factory.assert_called_once_with()
+
+
+def test_deploy_runs_steps_in_order_without_executing_them(monkeypatch):
+    service = WebhookService()
+    steps = Mock()
+    for step in ("get_web_container", "execute_container_command", "log_deployment", "restart_container"):
+        monkeypatch.setattr(service, step, getattr(steps, step))
+
+    service.deploy()
+
+    container = steps.get_web_container.return_value
+    assert steps.mock_calls == [
+        call.get_web_container(),
+        call.execute_container_command(container, "/workspace/scripts/git_update.sh"),
+        call.execute_container_command(container, "pip install -r requirements.txt"),
+        call.execute_container_command(container, "flask db upgrade"),
+        call.log_deployment(container),
+        call.restart_container(container),
+    ]
+
+
+@pytest.mark.parametrize(
+    "token,authorization", [(None, "Bearer None"), ("configured", "Bearer wrong"), ("configured", "Bearer configured")]
+)
+def test_deploy_route_requires_configured_matching_token(monkeypatch, token, authorization):
+    service = Mock()
+    monkeypatch.setattr(routes, "webhook_service", service)
+    monkeypatch.setattr(routes, "request", SimpleNamespace(headers={"Authorization": authorization}))
+    monkeypatch.setattr(routes, "jsonify", lambda data: data)
+
+    if token is None:
+        monkeypatch.delenv("WEBHOOK_TOKEN", raising=False)
+        assert routes.deploy() == ({"error": "Webhook token is not configured"}, 503)
+        service.deploy.assert_not_called()
+    else:
+        monkeypatch.setenv("WEBHOOK_TOKEN", token)
+        if authorization == f"Bearer {token}":
+            assert routes.deploy() == ("Deployment successful", 200)
+            service.deploy.assert_called_once_with()
+        else:
+            with pytest.raises(HTTPException) as failure:
+                routes.deploy()
+            assert failure.value.code == 403
+            service.deploy.assert_not_called()

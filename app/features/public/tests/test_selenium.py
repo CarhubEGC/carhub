@@ -14,6 +14,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 
+from app.features.cars.seeders import SAMPLE_CAR_TITLE
 from tests.selenium_support import close_driver, get_host_for_selenium_testing, initialize_driver
 
 pytestmark = pytest.mark.e2e
@@ -24,8 +25,9 @@ SEEDED_DATASET_TITLES = {
     "Sample dataset 2",
     "Sample dataset 3",
     "Sample dataset 4",
+    SAMPLE_CAR_TITLE,
 }
-SEEDED_DATASET_COUNT = 4
+SEEDED_DATASET_COUNT = len(SEEDED_DATASET_TITLES)
 SEEDED_FEATURE_MODEL_COUNT = 12
 LATEST_DATASETS_SHOWN = 5
 

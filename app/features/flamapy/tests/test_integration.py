@@ -8,13 +8,14 @@ import pytest
 
 from app import db
 from app.features.auth.models import User
-from app.features.dataset.models import DataSet, DSMetaData, PublicationType
+from app.features.dataset.models import DSMetaData, PublicationType
 from app.features.featuremodel.models import FeatureModel
 from app.features.hubfile.models import Hubfile
+from app.features.uvl.models import UvlDataSet
 
 pytestmark = pytest.mark.integration
 
-UVL_EXAMPLES = Path(__file__).resolve().parents[2] / "dataset" / "uvl_examples"
+UVL_EXAMPLES = Path(__file__).resolve().parents[2] / "uvl" / "examples"
 
 MALFORMED_UVL = "features\n    Chat\n        mandatory\n            @@@ ???\n"
 
@@ -37,7 +38,7 @@ def _persist_hubfile(test_client, filename="model.uvl", write_to_disk=True, uvl_
         db.session.add(meta_data)
         db.session.commit()
 
-        dataset = DataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
+        dataset = UvlDataSet(user_id=user.id, ds_meta_data_id=meta_data.id)
         db.session.add(dataset)
         db.session.commit()
 
@@ -72,6 +73,19 @@ def test_check_uvl_reports_a_valid_model(test_client):
 
     assert response.status_code == 200
     assert response.get_json() == {"message": "Valid Model"}
+
+
+def test_uvl_tree_renders_nested_features_and_cardinalities(test_client):
+    file_id = _persist_hubfile(test_client)
+
+    response = test_client.get(f"/uvl/files/{file_id}/tree")
+
+    assert response.status_code == 200
+    assert b"Chat" in response.data
+    assert b"Connection" in response.data
+    assert b"Peer 2 Peer" in response.data
+    assert b'aria-label="Cardinality 1 to 3"' in response.data
+    assert test_client.get("/uvl/files/99999/tree").status_code == 404
 
 
 def test_check_uvl_reports_errors_for_a_malformed_model(test_client):

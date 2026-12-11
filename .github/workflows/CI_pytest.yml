@@ -80,11 +80,14 @@ jobs:
           app_pid=$!
           xvfb-run -a "$CHROMEWEBDRIVER/chromedriver" --port=9515 --verbose > "$RUNNER_TEMP/chromedriver.log" 2>&1 &
           driver_pid=$!
+          server_pids=("$app_pid" "$driver_pid")
           cleanup() {
             status=$?
-            kill "$app_pid" "$driver_pid" 2>/dev/null || true
+            kill "${server_pids[@]}" 2>/dev/null || true
             if (( status != 0 )); then
-              tail -n 100 "$RUNNER_TEMP/carhub-selenium.log" "$RUNNER_TEMP/chromedriver.log"
+              for log in carhub-selenium chromedriver fakenodo-selenium carhub-upload-selenium; do
+                if [[ -f "$RUNNER_TEMP/$log.log" ]]; then tail -n 100 "$RUNNER_TEMP/$log.log"; fi
+              done
             fi
           }
           trap cleanup EXIT
@@ -95,6 +98,20 @@ jobs:
             --max-time 5 "$SELENIUM_GRID_URL/status" | jq -e '.value.ready == true'
 
           pytest app/features/ -o python_files=test_selenium.py
+
+          # Run the write test after the checks of the untouched seeded catalog.
+          env -u FAKENODO_DB_HOST flask --app fakenodo.app run --host 127.0.0.1 --port 5002 \
+            > "$RUNNER_TEMP/fakenodo-selenium.log" 2>&1 &
+          server_pids+=("$!")
+          fake_nodo_url=http://127.0.0.1:5002/api/deposit/depositions
+          ZENODO_API_URL="$fake_nodo_url" ZENODO_ACCESS_TOKEN= DOMAIN=127.0.0.1:5001 \
+            flask --app app run --host 127.0.0.1 --port 5001 > "$RUNNER_TEMP/carhub-upload-selenium.log" 2>&1 &
+          server_pids+=("$!")
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-max-time 60 \
+            --max-time 5 "$fake_nodo_url" > /dev/null
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-max-time 60 \
+            --max-time 5 http://127.0.0.1:5001/ > /dev/null
+          SELENIUM_UPLOAD_TARGET_URL=http://127.0.0.1:5001 pytest app/features/cars/tests/test_upload_selenium.py
 
       - name: Run Tests
         run: pytest app/features/ fakenodo/tests/ --ignore-glob='*test_unit*' --ignore-glob='*selenium*'

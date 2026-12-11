@@ -6,7 +6,15 @@ from flask_login import current_user
 from splent_framework.repositories.BaseRepository import BaseRepository
 from sqlalchemy import desc
 
-from app.features.dataset.models import Author, DataSet, DOIMapping, DSDownloadRecord, DSMetaData, DSViewRecord
+from app.features.dataset.models import (
+    Author,
+    BaseDataSet,
+    DataSetType,
+    DOIMapping,
+    DSDownloadRecord,
+    DSMetaData,
+    DSViewRecord,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -42,14 +50,14 @@ class DSViewRecordRepository(BaseRepository):
     def total_dataset_views(self) -> int:
         return self.model.query.count()
 
-    def the_record_exists(self, dataset: DataSet, user_cookie: str):
+    def the_record_exists(self, dataset: BaseDataSet, user_cookie: str):
         return self.model.query.filter_by(
             user_id=current_user.id if current_user.is_authenticated else None,
             dataset_id=dataset.id,
             view_cookie=user_cookie,
         ).first()
 
-    def create_new_record(self, dataset: DataSet, user_cookie: str) -> DSViewRecord:
+    def create_new_record(self, dataset: BaseDataSet, user_cookie: str) -> DSViewRecord:
         return self.create(
             user_id=current_user.id if current_user.is_authenticated else None,
             dataset_id=dataset.id,
@@ -60,28 +68,34 @@ class DSViewRecordRepository(BaseRepository):
 
 class DataSetRepository(BaseRepository):
     def __init__(self):
-        super().__init__(DataSet)
+        super().__init__(BaseDataSet)
 
-    def get_synchronized(self, current_user_id: int) -> DataSet:
+    def create(self, commit: bool = True, *, dataset_type: DataSetType = DataSetType.UVL, **kwargs) -> BaseDataSet:
+        model = self.model.__mapper__.polymorphic_map[dataset_type.value].class_
+        return BaseRepository(model).create(commit=commit, **kwargs)
+
+    def get_synchronized(self, current_user_id: int) -> BaseDataSet:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DSMetaData.dataset_doi.isnot(None))
+            .filter(BaseDataSet.user_id == current_user_id, DSMetaData.dataset_doi.isnot(None))
             .order_by(self.model.created_at.desc())
             .all()
         )
 
-    def get_unsynchronized(self, current_user_id: int) -> DataSet:
+    def get_unsynchronized(self, current_user_id: int) -> BaseDataSet:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DSMetaData.dataset_doi.is_(None))
+            .filter(BaseDataSet.user_id == current_user_id, DSMetaData.dataset_doi.is_(None))
             .order_by(self.model.created_at.desc())
             .all()
         )
 
-    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> DataSet:
+    def get_unsynchronized_dataset(self, current_user_id: int, dataset_id: int) -> BaseDataSet:
         return (
             self.model.query.join(DSMetaData)
-            .filter(DataSet.user_id == current_user_id, DataSet.id == dataset_id, DSMetaData.dataset_doi.is_(None))
+            .filter(
+                BaseDataSet.user_id == current_user_id, BaseDataSet.id == dataset_id, DSMetaData.dataset_doi.is_(None)
+            )
             .first()
         )
 
@@ -93,13 +107,13 @@ class DataSetRepository(BaseRepository):
 
     def paginate_for_user(self, user_id: int, page: int, per_page: int):
         return (
-            self.model.query.filter(DataSet.user_id == user_id)
-            .order_by(DataSet.created_at.desc())
+            self.model.query.filter(BaseDataSet.user_id == user_id)
+            .order_by(BaseDataSet.created_at.desc())
             .paginate(page=page, per_page=per_page, error_out=False)
         )
 
     def count_for_user(self, user_id: int) -> int:
-        return self.model.query.filter(DataSet.user_id == user_id).count()
+        return self.model.query.filter(BaseDataSet.user_id == user_id).count()
 
     def latest_synchronized(self):
         return (

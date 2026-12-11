@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import PublicationType
+from app.features.cars.models import CarDataSet
+from app.features.dataset.models import DataSetType, PublicationType
 from app.features.dataset.repositories import (
     DataSetRepository,
     DOIMappingRepository,
@@ -13,6 +14,7 @@ from app.features.dataset.repositories import (
     DSMetaDataRepository,
     DSViewRecordRepository,
 )
+from app.features.uvl.models import UvlDataSet
 
 pytestmark = pytest.mark.repository
 
@@ -47,6 +49,23 @@ def test_get_synchronized_and_unsynchronized_split_on_dataset_doi(test_app, clea
         repo = DataSetRepository()
         assert [d.id for d in repo.get_synchronized(owner.id)] == [synced.id]
         assert [d.id for d in repo.get_unsynchronized(owner.id)] == [unsynced.id]
+
+
+def test_shared_repository_reloads_each_concrete_dataset_type(test_app, clean_database):
+    with test_app.app_context():
+        owner = _make_user("owner@example.com")
+        repo = DataSetRepository()
+        uvl_id = _make_dataset(owner, title="UVL").id
+        car_metadata = DSMetaDataRepository().create(title="Cars", description="Cars", publication_type="OTHER")
+        car_id = repo.create(user_id=owner.id, ds_meta_data_id=car_metadata.id, dataset_type=DataSetType.CAR).id
+
+        repo.session.expunge_all()
+
+        uvl = repo.get_by_id(uvl_id)
+        car = repo.get_by_id(car_id)
+        assert isinstance(uvl, UvlDataSet)
+        assert isinstance(car, CarDataSet)
+        assert car.ds_meta_data.title == "Cars"
 
 
 def test_get_unsynchronized_dataset_is_scoped_to_owner_and_missing_doi(test_app, clean_database):

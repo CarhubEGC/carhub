@@ -48,10 +48,10 @@
                         <div class="col-12">
                             <div class="mb-3">
                                 <label class="form-label" for="query">
-                                    Search for datasets by title, description, authors, tags, UVL files...
+                                    Search by title, description, authors, tags, DOI or filename
                                 </label>
                                 <input class="form-control" id="query" name="query" required="" type="text"
-                                       value="" autofocus>
+                                       value="{{ filters.query }}" autofocus>
                             </div>
                         </div>
 
@@ -61,29 +61,41 @@
                                     type</label>
                                 <select class="form-control" id="publication_type" name="publication_type"
                                         required="">
-                                    <option value="any">Any</option>
-                                    <option value="none">None</option>
-                                    <option value="annotationcollection">Annotation Collection</option>
-                                    <option value="book">Book</option>
-                                    <option value="section">Book Section</option>
-                                    <option value="conferencepaper">Conference Paper</option>
-                                    <option value="datamanagementplan">Data Management Plan</option>
-                                    <option value="article">Journal Article</option>
-                                    <option value="patent">Patent</option>
-                                    <option value="preprint">Preprint</option>
-                                    <option value="deliverable">Project Deliverable</option>
-                                    <option value="milestone">Project Milestone</option>
-                                    <option value="proposal">Proposal</option>
-                                    <option value="report">Report</option>
-                                    <option value="softwaredocumentation">Software Documentation</option>
-                                    <option value="taxonomictreatment">Taxonomic Treatment</option>
-                                    <option value="technicalnote">Technical Note</option>
-                                    <option value="thesis">Thesis</option>
-                                    <option value="workingpaper">Working Paper</option>
-                                    <option value="other">Other</option>
+                                    <option value="any" {% if filters.publication_type == "any" %}selected{% endif %}>Any</option>
+                                    <option value="none" {% if filters.publication_type == "none" %}selected{% endif %}>None</option>
+                                    <option value="annotationcollection" {% if filters.publication_type == "annotationcollection" %}selected{% endif %}>Annotation Collection</option>
+                                    <option value="book" {% if filters.publication_type == "book" %}selected{% endif %}>Book</option>
+                                    <option value="section" {% if filters.publication_type == "section" %}selected{% endif %}>Book Section</option>
+                                    <option value="conferencepaper" {% if filters.publication_type == "conferencepaper" %}selected{% endif %}>Conference Paper</option>
+                                    <option value="datamanagementplan" {% if filters.publication_type == "datamanagementplan" %}selected{% endif %}>Data Management Plan</option>
+                                    <option value="article" {% if filters.publication_type == "article" %}selected{% endif %}>Journal Article</option>
+                                    <option value="patent" {% if filters.publication_type == "patent" %}selected{% endif %}>Patent</option>
+                                    <option value="preprint" {% if filters.publication_type == "preprint" %}selected{% endif %}>Preprint</option>
+                                    <option value="deliverable" {% if filters.publication_type == "deliverable" %}selected{% endif %}>Project Deliverable</option>
+                                    <option value="milestone" {% if filters.publication_type == "milestone" %}selected{% endif %}>Project Milestone</option>
+                                    <option value="proposal" {% if filters.publication_type == "proposal" %}selected{% endif %}>Proposal</option>
+                                    <option value="report" {% if filters.publication_type == "report" %}selected{% endif %}>Report</option>
+                                    <option value="softwaredocumentation" {% if filters.publication_type == "softwaredocumentation" %}selected{% endif %}>Software Documentation</option>
+                                    <option value="taxonomictreatment" {% if filters.publication_type == "taxonomictreatment" %}selected{% endif %}>Taxonomic Treatment</option>
+                                    <option value="technicalnote" {% if filters.publication_type == "technicalnote" %}selected{% endif %}>Technical Note</option>
+                                    <option value="thesis" {% if filters.publication_type == "thesis" %}selected{% endif %}>Thesis</option>
+                                    <option value="workingpaper" {% if filters.publication_type == "workingpaper" %}selected{% endif %}>Working Paper</option>
+                                    <option value="other" {% if filters.publication_type == "other" %}selected{% endif %}>Other</option>
                                 </select>
                             </div>
 
+                        </div>
+
+                        <div class="col-lg-6">
+                            <div class="mb-3">
+                                <label class="form-label" for="dataset_type">Filter by dataset type</label>
+                                <select class="form-control" id="dataset_type" name="dataset_type">
+                                    <option value="any" {% if filters.dataset_type == "any" %}selected{% endif %}>Any</option>
+                                    {% for value, label in dataset_types.items() %}
+                                        <option value="{{ value }}" {% if filters.dataset_type == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
                         </div>
 
                     </div>
@@ -96,13 +108,14 @@
                                 Sort results by creation date
                                 <label class="form-check">
                                     <input class="form-check-input" type="radio" value="newest" name="sorting"
-                                           checked="">
+                                           {% if filters.sorting != "oldest" %}checked{% endif %}>
                                     <span class="form-check-label">
                                       Newest first
                                     </span>
                                 </label>
                                 <label class="form-check">
-                                    <input class="form-check-input" type="radio" value="oldest" name="sorting">
+                                    <input class="form-check-input" type="radio" value="oldest" name="sorting"
+                                           {% if filters.sorting == "oldest" %}checked{% endif %}>
                                     <span class="form-check-label">
                                       Oldest first
                                     </span>
@@ -118,6 +131,51 @@
                         <div class="col-12">
 
                             <div class="mt-3">
+
+                                <div class="row">
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label" for="author">Filter by author</label>
+                                        <input class="form-control" id="author" name="author" type="text"
+                                               value="{{ filters.author }}" placeholder="Name, affiliation, or ORCID">
+                                    </div>
+                                    <div class="col-md-6 mb-3">
+                                        <label class="form-label" for="tags">Filter by tags</label>
+                                        <input class="form-control" id="tags" name="tags" type="text"
+                                               value="{{ filters.tags | join(', ') }}" placeholder="Comma-separated tags">
+                                    </div>
+                                </div>
+
+                                <fieldset class="mb-3">
+                                    <legend class="form-label">Publication date range</legend>
+                                    <div class="row">
+                                        <div class="col-md-6 mb-2">
+                                            <label class="form-label" for="date_from">From</label>
+                                            <input class="form-control" id="date_from" name="date_from" type="date"
+                                                   value="{{ filters.date_from }}">
+                                        </div>
+                                        <div class="col-md-6 mb-2">
+                                            <label class="form-label" for="date_to">To</label>
+                                            <input class="form-control" id="date_to" name="date_to" type="date"
+                                                   value="{{ filters.date_to }}">
+                                        </div>
+                                    </div>
+                                </fieldset>
+
+                                <fieldset class="mb-3">
+                                    <legend class="form-label">Model metrics</legend>
+                                    <div class="row">
+                                        <div class="col-md-6 mb-2">
+                                            <label class="form-label" for="min_models">Models (min)</label>
+                                            <input class="form-control" id="min_models" name="min_models" type="number" min="0"
+                                                   value="{{ filters.min_models }}">
+                                        </div>
+                                        <div class="col-md-6 mb-2">
+                                            <label class="form-label" for="max_models">Models (max)</label>
+                                            <input class="form-control" id="max_models" name="max_models" type="number" min="0"
+                                                   value="{{ filters.max_models }}">
+                                        </div>
+                                    </div>
+                                </fieldset>
 
                                 <div id="authors">
 

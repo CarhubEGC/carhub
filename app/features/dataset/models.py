@@ -29,6 +29,11 @@ class PublicationType(Enum):
     OTHER = "other"
 
 
+class DataSetType(Enum):
+    UVL = "uvl_data_set"
+    CAR = "car_data_set"
+
+
 class Author(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
@@ -41,15 +46,6 @@ class Author(db.Model):
         return {"name": self.name, "affiliation": self.affiliation, "orcid": self.orcid}
 
 
-class DSMetrics(db.Model):
-    id = db.Column(db.Integer, primary_key=True)
-    number_of_models = db.Column(db.String(120))
-    number_of_features = db.Column(db.String(120))
-
-    def __repr__(self):
-        return f"DSMetrics<models={self.number_of_models}, features={self.number_of_features}>"
-
-
 class DSMetaData(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     deposition_id = db.Column(db.Integer)
@@ -60,9 +56,8 @@ class DSMetaData(db.Model):
     publication_type = db.Column(SQLAlchemyEnum(PublicationType), nullable=False)
     publication_doi = db.Column(db.String(120))
     dataset_doi = db.Column(db.String(120))
+    publication_date = db.Column(db.Date)
     tags = db.Column(db.String(120))
-    ds_metrics_id = db.Column(db.Integer, db.ForeignKey("ds_metrics.id"))
-    ds_metrics = db.relationship("DSMetrics", uselist=False, backref="ds_meta_data", cascade="all, delete")
     authors = db.relationship("Author", backref="ds_meta_data", lazy=True, cascade="all, delete")
 
     @property
@@ -70,7 +65,12 @@ class DSMetaData(db.Model):
         return f"v{self.version_major}.{self.version_minor}"
 
 
-class DataSet(db.Model):
+class BaseDataSet(db.Model):
+    type_label = "Dataset"
+    edit_endpoint = None
+    files_template = None
+    preview_template = None
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
 
@@ -78,14 +78,30 @@ class DataSet(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
     ds_meta_data = db.relationship("DSMetaData", backref=db.backref("data_set", uselist=False))
-    feature_models = db.relationship("FeatureModel", backref="data_set", lazy=True, cascade="all, delete")
     revisions = db.relationship("DataSetRevision", order_by="DataSetRevision.id.desc()", cascade="all, delete")
+
+    type = db.Column(db.String(120), nullable=False)
+
+    __mapper_args__ = {
+        "polymorphic_on": "type",
+        "polymorphic_identity": "data_set",
+    }
 
     def name(self):
         return self.ds_meta_data.title
 
     def files(self):
-        return [file for fm in self.feature_models for file in fm.files]
+        return []
+
+    @classmethod
+    def dataset_types(cls):
+        return {
+            key: mapper.class_ for key, mapper in cls.__mapper__.polymorphic_map.items() if mapper.class_ is not cls
+        }
+
+    @classmethod
+    def search_model_count(cls):
+        return 0
 
     def delete(self):
         db.session.delete(self)
@@ -102,10 +118,18 @@ class DataSet(db.Model):
         return None
 
     def get_files_count(self):
-        return sum(len(fm.files) for fm in self.feature_models)
+        return len(self.files())
+
+    def get_download_count(self):
+        """Return the number of recorded download requests for this dataset."""
+        return DSDownloadRecord.query.filter_by(dataset_id=self.id).count()
+
+    def get_view_count(self):
+        """Return recorded views, deduplicated by dataset and user/cookie."""
+        return DSViewRecord.query.filter_by(dataset_id=self.id).count()
 
     def get_file_total_size(self):
-        return sum(file.size for fm in self.feature_models for file in fm.files)
+        return sum(file.size for file in self.files())
 
     def get_file_total_size_for_human(self):
         from app.features.dataset.services import SizeService
@@ -120,6 +144,7 @@ class DataSet(db.Model):
     def to_dict(self):
         return {
             "title": self.ds_meta_data.title,
+            "type_label": self.type_label,
             "id": self.id,
             "created_at": self.created_at,
             "created_at_timestamp": int(self.created_at.timestamp()),
@@ -133,8 +158,10 @@ class DataSet(db.Model):
             "url": self.get_uvlhub_doi(),
             "download": f'{request.host_url.rstrip("/")}/dataset/download/{self.id}',
             "zenodo": self.get_zenodo_url(),
-            "files": [file.to_dict() for fm in self.feature_models for file in fm.files],
+            "files": [file.to_dict() for file in self.files()],
             "files_count": self.get_files_count(),
+            "downloads": self.get_download_count(),
+            "views": self.get_view_count(),
             "total_size_in_bytes": self.get_file_total_size(),
             "total_size_in_human_format": self.get_file_total_size_for_human(),
         }
@@ -147,7 +174,7 @@ class DataSetRevision(db.Model):
     __table_args__ = (db.UniqueConstraint("dataset_id", "version", name="uq_dataset_revision_version"),)
 
     id = db.Column(db.Integer, primary_key=True)
-    dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id", ondelete="CASCADE"), nullable=False)
+    dataset_id = db.Column(db.Integer, db.ForeignKey("base_data_set.id", ondelete="CASCADE"), nullable=False)
     editor_id = db.Column(db.Integer, db.ForeignKey("user.id", ondelete="SET NULL"), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))
     version = db.Column(db.String(32), nullable=False)
@@ -159,7 +186,7 @@ class DataSetRevision(db.Model):
 class DSDownloadRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
-    dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id"))
+    dataset_id = db.Column(db.Integer, db.ForeignKey("base_data_set.id"))
     download_date = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     download_cookie = db.Column(db.String(36), nullable=False)  # Assuming UUID4 strings
 
@@ -175,7 +202,7 @@ class DSDownloadRecord(db.Model):
 class DSViewRecord(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=True)
-    dataset_id = db.Column(db.Integer, db.ForeignKey("data_set.id"))
+    dataset_id = db.Column(db.Integer, db.ForeignKey("base_data_set.id"))
     view_date = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     view_cookie = db.Column(db.String(36), nullable=False)  # Assuming UUID4 strings
 

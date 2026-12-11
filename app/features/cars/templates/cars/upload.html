@@ -1,0 +1,38 @@
+{% extends "base_template.html" %}
+
+{% block title %}Upload car dataset{% endblock %}
+
+{% block content %}
+    <h1 class="h2 mb-3">Upload car dataset</h1>
+    <a href="{{ url_for('uvl.create_dataset') }}">Upload a UVL dataset</a>
+
+    <form method="post" enctype="multipart/form-data" class="card mt-3">
+        <div class="card-body">
+            {{ form.hidden_tag() }}
+            {% if form.csrf_token is defined %}
+                {% for error in form.csrf_token.errors %}
+                    <p class="text-danger">{{ error }}</p>
+                {% endfor %}
+            {% endif %}
+            {% for field in [form.title, form.desc, form.publication_type, form.tags, form.csv_file] %}
+                <div class="mb-3">
+                    {{ field.label(class="form-label") }}
+                    {% if field == form.csv_file %}
+                        {{ field(class="form-control", accept=".csv", aria_describedby="csv-help") }}
+                        <div id="csv-help" class="form-text">
+                            UTF-8 CSV with commas, up to 10 MiB. Use a decimal point for numeric values.
+                            <br>Required columns: {{ csv_columns | join(', ') }}.
+                            <br>Fuel types: gasolina, diésel, eléctrico or híbrido.
+                        </div>
+                    {% else %}
+                        {{ field(class="form-control") }}
+                    {% endif %}
+                    {% for error in field.errors %}
+                        <div class="text-danger">{{ error }}</div>
+                    {% endfor %}
+                </div>
+            {% endfor %}
+            {{ form.submit(class="btn btn-primary") }}
+        </div>
+    </form>
+{% endblock %}

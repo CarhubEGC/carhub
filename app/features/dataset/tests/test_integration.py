@@ -6,15 +6,23 @@ file endpoints) as well as the ``/api/v1/datasets`` REST resource.
 
 import io
 from datetime import datetime, timezone
+from hashlib import sha256
+from types import SimpleNamespace
+from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 import pytest
 from bs4 import BeautifulSoup
+from flask import Flask
 
 from app.features.auth.repositories import UserRepository
-from app.features.dataset.models import DataSetRevision, PublicationType
+from app.features.dataset.models import Author, BaseDataSet, DataSetRevision, PublicationType
 from app.features.dataset.repositories import DataSetRepository, DOIMappingRepository, DSMetaDataRepository
 from app.features.featuremodel.repositories import FeatureModelRepository, FMMetaDataRepository
 from app.features.hubfile.repositories import HubfileRepository
+from app.features.uvl.models import UvlDataSet
+from fakenodo.database import DepositionService, deposits
+from fakenodo.routes import create_depositions_blueprint
 
 pytestmark = pytest.mark.integration
 
@@ -49,7 +57,7 @@ def _make_dataset(user_id, title="Sample dataset", doi=None, tags="tag1,tag2"):
 
 def _attach_file(dataset, name="file1.uvl", size=2048):
     fm_meta = FMMetaDataRepository().create(
-        uvl_filename=name,
+        data_set_filename=name,
         title="Feature model",
         description="A feature model",
         publication_type=PublicationType.SOFTWARE_DOCUMENTATION,
@@ -100,16 +108,18 @@ def test_unsynchronized_dataset_page_renders_for_its_owner(test_client):
 
 
 def test_editing_dataset_metadata_records_and_displays_history(test_client, monkeypatch):
-    monkeypatch.setattr("app.features.dataset.routes.dataset_service.update_deposition_metadata", lambda *_: None)
+    monkeypatch.setattr("app.features.uvl.routes.service.update_deposition_metadata", lambda *_: None)
     user_id = _signup(test_client)
     doi = "10.1234/versioned"
     dataset_url = f"/doi/{doi}/"
     with test_client.application.app_context():
         dataset_id = _make_dataset(user_id, title="Versioned dataset", doi=doi).id
 
-    for version, title in [("v1.1", "Updated dataset"), ("v1.2", "Updated again")]:
+    assert f"/uvl/{dataset_id}/edit".encode() in test_client.get(dataset_url).data
+    assert test_client.get(f"/cars/{dataset_id}/edit").status_code == 404
+    for path, version, title in [("uvl", "v1.1", "Updated dataset"), ("dataset", "v1.2", "Updated again")]:
         response = test_client.post(
-            f"/dataset/{dataset_id}/edit",
+            f"/{path}/{dataset_id}/edit",
             data={
                 "title": title,
                 "desc": f"Description for {title}",
@@ -167,6 +177,114 @@ def test_editing_dataset_metadata_records_and_displays_history(test_client, monk
                 "after": "Description for Updated again",
             },
         }
+
+
+def test_published_dataset_edit_keeps_fakenodo_doi_version_history_and_files(test_client, monkeypatch):
+    monkeypatch.delenv("FAKENODO_DB_HOST", raising=False)
+    monkeypatch.setenv("ZENODO_API_URL", "http://fakenodo/api/deposit/depositions")
+
+    fakenodo_store = DepositionService()
+    fakenodo_app = Flask("fakenodo_test")
+    fakenodo_app.register_blueprint(create_depositions_blueprint(fakenodo_store))
+    fakenodo_client = fakenodo_app.test_client()
+
+    created = fakenodo_client.post(
+        "/api/deposit/depositions",
+        json={"metadata": {"title": "Published dataset"}},
+    )
+    assert created.status_code == 201
+    deposition_id = created.json["id"]
+    uploaded = fakenodo_client.post(
+        f"/api/deposit/depositions/{deposition_id}/files",
+        data={"file": (io.BytesIO(b"model contents"), "model.uvl")},
+    )
+    assert uploaded.status_code == 201
+    published = fakenodo_client.post(f"/api/deposit/depositions/{deposition_id}/actions/publish")
+    assert published.status_code == 202
+    record_url = f"/api/deposit/depositions/{deposition_id}"
+    before_record = fakenodo_client.get(record_url).json
+    api_calls = []
+
+    def fake_request(method, url, **kwargs):
+        path = urlsplit(url).path
+        api_calls.append((method, path))
+        response = fakenodo_client.open(path, method=method, json=kwargs.get("json"))
+        return SimpleNamespace(status_code=response.status_code, json=response.get_json)
+
+    monkeypatch.setattr(
+        "app.features.dataset.services.requests.post",
+        lambda url, **kwargs: fake_request("POST", url, **kwargs),
+    )
+    monkeypatch.setattr(
+        "app.features.dataset.services.requests.put",
+        lambda url, **kwargs: fake_request("PUT", url, **kwargs),
+    )
+
+    user_id = _signup(test_client)
+    with test_client.application.app_context():
+        dataset = _make_dataset(user_id, title="Published dataset", doi=published.json["doi"])
+        dataset.ds_meta_data.deposition_id = deposition_id
+        dataset.ds_meta_data.publication_doi = "https://doi.org/10.1234/old-related"
+        hubfile = _attach_file(dataset)
+        DataSetRepository().session.commit()
+        dataset_id = dataset.id
+        original_file_ids = [file.id for file in dataset.files()]
+
+    response = test_client.post(
+        f"/dataset/{dataset_id}/edit",
+        data={
+            "title": "Edited published dataset",
+            "desc": "Updated description",
+            "tags": "new-tag",
+            "publication_doi": "",
+            "authors-0-name": "Dataset author",
+        },
+        follow_redirects=True,
+    )
+
+    after_record = fakenodo_client.get(record_url).json
+    with fakenodo_store.engine.connect() as connection:
+        remote_files = connection.execute(deposits.select().where(deposits.c.id == deposition_id)).one().files
+    with test_client.application.app_context():
+        dataset = BaseDataSet.query.filter_by(id=dataset_id).one()
+        revisions = DataSetRevision.query.filter_by(dataset_id=dataset_id).all()
+        assert dataset.ds_meta_data.dataset_doi == before_record["doi"]
+        assert dataset.ds_meta_data.version == "v1.1"
+        assert [file.id for file in dataset.files()] == original_file_ids == [hubfile.id]
+        assert len(revisions) == 1
+        assert revisions[0].editor_id == user_id
+        assert revisions[0].version == "v1.1"
+        assert revisions[0].changes == {
+            "title": {"before": "Published dataset", "after": "Edited published dataset"},
+            "description": {"before": "Description for Published dataset", "after": "Updated description"},
+            "tags": {"before": "tag1,tag2", "after": "new-tag"},
+            "publication_doi": {"before": "https://doi.org/10.1234/old-related", "after": None},
+            "authors": {
+                "before": [],
+                "after": [{"name": "Dataset author", "affiliation": None, "orcid": None}],
+            },
+        }
+
+    assert response.status_code == 200
+    assert response.request.path == f"/doi/{published.json['doi']}/"
+    assert b'id="dataset_version">v1.1</span>' in response.data
+    assert after_record["doi"] == before_record["doi"] == published.json["doi"]
+    assert after_record["metadata"]["title"] == "Edited published dataset"
+    assert after_record["metadata"]["description"] == "Updated description"
+    assert after_record["metadata"]["creators"] == [{"name": "Dataset author"}]
+    assert after_record["metadata"]["keywords"] == ["new-tag", "uvlhub"]
+    assert after_record["metadata"]["related_identifiers"] == []
+    assert api_calls == [
+        ("POST", f"{record_url}/actions/edit"),
+        ("PUT", record_url),
+    ]
+    assert remote_files == {
+        "model.uvl": {
+            "filename": "model.uvl",
+            "checksum": f"sha256:{sha256(b'model contents').hexdigest()}",
+            "filesize": 14,
+        }
+    }
 
 
 @pytest.mark.parametrize("signed_in", [False, True], ids=["anonymous", "non-owner"])
@@ -263,13 +381,71 @@ def test_upload_dataset_rejects_a_form_that_fails_validation(test_client):
     assert "desc" in errors
 
 
-def test_temp_file_upload_rejects_anything_that_is_not_uvl(test_client, monkeypatch, tmp_path):
+@pytest.mark.parametrize("dataset_type, error_field", [("car_data_set", "type"), ("uvl_data_set", "feature_models")])
+def test_uvl_upload_rejects_car_datasets_and_csv_files(test_client, dataset_type, error_field):
+    _signup(test_client)
+    response = test_client.post(
+        "/dataset/upload",
+        data={
+            "title": "Cars",
+            "desc": "Description",
+            "publication_type": "other",
+            "type": dataset_type,
+            "feature_models-0-data_set_filename": "cars.csv",
+        },
+    )
+
+    assert response.status_code == 400
+    assert error_field in response.json["message"]
+
+
+def test_upload_uvl_dataset_persists_file_and_metadata(test_client, monkeypatch, tmp_path):
+    monkeypatch.setenv("WORKING_DIR", str(tmp_path))
+    monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
+    monkeypatch.setattr("app.features.zenodo.services.ZenodoService.create_new_deposition", lambda *_: {})
+    _signup(test_client)
+    content = b"features\n    Root\n"
+    temporary = test_client.post("/dataset/file/upload", data={"file": (io.BytesIO(content), "model.uvl")})
+    assert temporary.status_code == 200
+
+    response = test_client.post(
+        "/dataset/upload",
+        data={
+            "title": "New UVL dataset",
+            "desc": "Description",
+            "type": "uvl_data_set",
+            "publication_type": "other",
+            "feature_models-0-data_set_filename": temporary.json["filename"],
+            "feature_models-0-publication_type": "article",
+            "feature_models-0-version": "1.2",
+        },
+    )
+
+    assert response.status_code == 200, response.json
+    with test_client.application.app_context():
+        dataset = BaseDataSet.query.one()
+        assert isinstance(dataset, UvlDataSet)
+        dataset_id = dataset.id
+        feature_model = dataset.feature_models[0]
+        assert feature_model.fm_meta_data.publication_type is PublicationType.JOURNAL_ARTICLE
+        assert feature_model.fm_meta_data.uvl_version == "1.2"
+        path = tmp_path / "uploads" / f"user_{dataset.user_id}" / f"dataset_{dataset.id}" / "model.uvl"
+        assert path.read_bytes() == content
+
+    download = test_client.get(f"/dataset/download/{dataset_id}")
+    assert download.status_code == 200
+    with ZipFile(io.BytesIO(download.data)) as archive:
+        assert archive.read(f"dataset_{dataset_id}/model.uvl") == content
+
+
+@pytest.mark.parametrize("filename", ["notes.txt", "cars.csv"])
+def test_temp_file_upload_rejects_anything_that_is_not_uvl(test_client, monkeypatch, tmp_path, filename):
     monkeypatch.chdir(tmp_path)
     _signup(test_client)
 
     response = test_client.post(
         "/dataset/file/upload",
-        data={"file": (io.BytesIO(b"not a model"), "notes.txt")},
+        data={"file": (io.BytesIO(b"not a model"), filename)},
         content_type="multipart/form-data",
     )
 
@@ -324,6 +500,45 @@ def test_api_lists_every_dataset_with_its_files(test_client):
     assert published["doi"].endswith("/doi/10.1234/first")
     assert published["files"] == [{"file_id": file_id, "file_name": "file1.uvl", "size": "2.0 KB"}]
     assert "created" in published
+
+
+def test_dataset_download_counter_counts_every_request_and_is_exposed(test_client, monkeypatch, tmp_path):
+    user_id = _signup(test_client)
+    doi = "10.1234/statistics"
+    with test_client.application.app_context():
+        dataset = _make_dataset(user_id, title="Counted dataset", doi=doi)
+        dataset.ds_meta_data.authors.append(Author(name="Olivia Owner"))
+        _attach_file(dataset)
+        dataset_id = dataset.id
+
+    archive_name = f"dataset_{dataset_id}.zip"
+    (tmp_path / archive_name).write_bytes(b"archive")
+    monkeypatch.setattr(
+        "app.features.dataset.routes.dataset_service.build_download_archive",
+        lambda _dataset: (str(tmp_path), archive_name),
+    )
+
+    page = test_client.get(f"/doi/{doi}/")
+    assert page.status_code == 200
+    assert b'<span id="dataset_download_count">0</span> downloads' in page.data
+    assert b'<span id="dataset_view_count">1</span> unique views' in page.data
+
+    first_download = test_client.get(f"/dataset/download/{dataset_id}")
+    assert first_download.status_code == 200
+    assert test_client.get(f"/dataset/download/{dataset_id}").status_code == 200
+
+    page_after_downloads = test_client.get(f"/doi/{doi}/")
+    assert b'<span id="dataset_download_count">2</span> downloads' in page_after_downloads.data
+
+    api_items = test_client.get("/api/v1/datasets/").get_json()["items"]
+    api_dataset = next(item for item in api_items if item["dataset_id"] == dataset_id)
+    assert api_dataset["downloads"] == 2
+    assert api_dataset["views"] == 1
+
+    explore_results = test_client.post("/explore", json={}).get_json()
+    explore_dataset = next(item for item in explore_results if item["id"] == dataset_id)
+    assert explore_dataset["downloads"] == 2
+    assert explore_dataset["views"] == 1
 
 
 def test_api_returns_a_single_dataset_or_404(test_client):
